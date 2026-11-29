@@ -13,8 +13,12 @@ import { redactSecrets } from './error-pool.js';
 
 const logBuffer = [];
 const debugBuffer = [];
+// Dedicated WARN/ERROR ring: an INFO flood must not evict the warnings the
+// diagnostic dump exists for (logBuffer is shared with dumpLog's mirror).
+const problemBuffer = [];
 const MAX_LOG = 300;
 const MAX_DEBUG_LOG = 300;
+const MAX_PROBLEMS = 200;
 const MAX_LOG_ARG_CHARS = 2000;
 const SECRET_KEY_RE = /(?:api[-_]?key|authorization|token|password|secret|credential)/i;
 
@@ -70,8 +74,8 @@ function push(buffer, level, args, limit) {
 }
 
 export function log(...a)   { push(logBuffer, 'INFO', a, MAX_LOG); console.log('[URIS]', ...a); }
-export function warn(...a)  { push(logBuffer, 'WARN', a, MAX_LOG); console.warn('[URIS]', ...a); }
-export function error(...a) { push(logBuffer, 'ERROR', a, MAX_LOG); console.error('[URIS]', ...a); }
+export function warn(...a)  { push(logBuffer, 'WARN', a, MAX_LOG); push(problemBuffer, 'WARN', a, MAX_PROBLEMS); console.warn('[URIS]', ...a); }
+export function error(...a) { push(logBuffer, 'ERROR', a, MAX_LOG); push(problemBuffer, 'ERROR', a, MAX_PROBLEMS); console.error('[URIS]', ...a); }
 
 /** Verbose success-path diagnostics. Never writes to console; gated by debugMode. */
 export function trace(...a) {
@@ -84,13 +88,12 @@ export function dumpLog() {
 }
 
 /**
- * WARN/ERROR slice of the log for the diagnostic dump. INFO lines duplicate
- * the structured eventLog (stage transitions, capability observations), so
- * shipping the full log meant paying for every success-path line twice.
+ * WARN/ERROR slice for the diagnostic dump, kept in its own ring so an INFO
+ * flood cannot evict it (INFO lines duplicate the structured eventLog anyway
+ * — shipping them paid for every success-path line twice).
  */
 export function dumpProblemLog() {
-    const problems = logBuffer.filter(line => line.includes(' [WARN] ') || line.includes(' [ERROR] '));
-    return problems.length ? problems.join('\n') : '';
+    return problemBuffer.length ? problemBuffer.join('\n') : '';
 }
 
 export function dumpDebugLog() {
@@ -102,6 +105,7 @@ export function dumpDebugLog() {
 export function clearDiagnosticLogs() {
     logBuffer.length = 0;
     debugBuffer.length = 0;
+    problemBuffer.length = 0;
 }
 
 /** Backward-compatible alias used by the settings UI and older callers. */

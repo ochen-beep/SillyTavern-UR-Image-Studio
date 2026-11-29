@@ -120,6 +120,21 @@ test('diagnostic dump carries only WARN/ERROR log lines, not INFO', async () => 
     assert.doesNotMatch(payload.log, /info: обычный успех/);
 });
 
+test('problem ring survives an INFO flood (dedicated WARN/ERROR buffer)', () => {
+    const originalLog = console.log;
+    console.log = () => {};
+    try {
+        for (let i = 0; i < 350; i++) core.log('filler', i);
+        core.warn('marker-after-flood');
+    } finally {
+        console.log = originalLog;
+    }
+    assert.match(core.dumpProblemLog(), /marker-after-flood/);
+    assert.doesNotMatch(core.dumpProblemLog(), /filler/);
+    // dumpLog keeps the combined console-mirror history
+    assert.match(core.dumpLog(), /marker-after-flood/);
+});
+
 test('diagnostic dump is metadata-only and includes pending/error summaries', async () => {
     core.state.settings = { debugMode: true, apiSource: 'profile', profileId: 'profile-1' };
     core.state.currentChatId = 'private-chat';
