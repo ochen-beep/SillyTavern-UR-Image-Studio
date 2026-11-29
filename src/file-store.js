@@ -323,10 +323,12 @@ export function createFileStore(config) {
     }
 
     function notifyFailure(cause) {
-        warn(`file-store[${label}]:`, cause?.message || cause);
+        // One window throttles warn AND toast: every failed write already
+        // lands in the diagnostic journal, the log ring must not flood either.
         const now = Date.now();
         if (now - lastFailureToastAt < FAILURE_TOAST_INTERVAL) return;
         lastFailureToastAt = now;
+        warn(`file-store[${label}]:`, cause?.message || cause);
         try {
             if (onWriteFailure) onWriteFailure(cause);
             else globalThis.toastr?.error?.(`Не удалось сохранить «${label}» на сервер.`);
