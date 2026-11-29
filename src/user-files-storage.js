@@ -50,7 +50,7 @@ export function protectUserFile(url) {
     if (!map) return false;
     const list = Array.isArray(map[PROTECTED_KEY]) ? map[PROTECTED_KEY] : (map[PROTECTED_KEY] = []);
     if (!list.some(e => e?.url === canonical)) {
-        list.push({ name: canonical.split('/').pop(), url: canonical });
+        list.push({ url: canonical });
         persistRegistry();
     }
     return true;
@@ -68,23 +68,23 @@ function fsShapedUrl(canonical) {
 }
 
 /**
- * Register any URIS-owned server file by path shape: user/files (store
- * documents, binaries) or user/images (gallery images, thumbnails under their
- * legacy folders). Same registry as protectUserFile — the maid's file scan
- * reads it natively, the images scan after the local/upstream consistency
- * patch mirrors the same block into #collectImages.
+ * Register a URIS-owned user/files server file (store documents, binaries).
+ * user/images paths are NOT tracked: the maid's #collectImages never reads
+ * this registry (only #collectFiles does), so image entries were settings
+ * weight protecting nothing. Legacy image entries are purged at init and
+ * lifted by unprotectStoredFile, which still understands both shapes.
  * @param {string} path
- * @returns {boolean} false for foreign/broken shapes
+ * @returns {boolean} false for images/foreign/broken shapes
  */
 export function protectStoredFile(path) {
     const canonical = canonicalizeStoredPath(path);
     if (!canonical) return false;
-    const url = fsShapedUrl(canonical);
+    if (canonical.startsWith('user/images/')) return false;
     const map = attachmentsMap();
     if (!map) return false;
     const list = Array.isArray(map[PROTECTED_KEY]) ? map[PROTECTED_KEY] : (map[PROTECTED_KEY] = []);
-    if (!list.some(e => e?.url === url)) {
-        list.push({ name: url.split('/').pop(), url });
+    if (!list.some(e => e?.url === canonical)) {
+        list.push({ url: canonical });
         persistRegistry();
     }
     return true;
@@ -221,4 +221,21 @@ export function purgeStoredFileRegistry(predicate) {
     map[PROTECTED_KEY] = next;
     persistRegistry();
     return list.length - next.length;
+}
+
+/**
+ * One-shot: rewrite legacy `{name, url}` entries to the `{url}`-only shape.
+ * The `name` field has no reader (the maid matches on `url`), so every legacy
+ * entry carried ~190 bytes of dead weight through each settings save.
+ * @returns {boolean} whether anything was rewritten
+ */
+export function normalizeRegistryEntries() {
+    const map = attachmentsMap();
+    const list = Array.isArray(map?.[PROTECTED_KEY]) ? map[PROTECTED_KEY] : null;
+    if (!list || !list.some(e => e && typeof e === 'object' && 'name' in e)) return false;
+    map[PROTECTED_KEY] = list
+        .filter(e => typeof e?.url === 'string' && e.url)
+        .map(e => ({ url: e.url }));
+    persistRegistry();
+    return true;
 }
