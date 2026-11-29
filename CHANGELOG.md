@@ -4,7 +4,40 @@ Notable changes to UR Image Studio. Versions follow `manifest.json` /
 `package.json`. The 0.9.x line was never tagged; its detailed history lives
 in the git log.
 
-## [Unreleased]
+## [0.10.0] — 2026-11-29
+
+### Added
+- Data Maid shield: URIS-owned store files and binaries are registered with
+  ST's attachment registry so the maid's file scan stops listing them.
+- One-time background migration: legacy reference/thumbnail binaries in
+  user/images are copied to protected user/files storage; originals stay
+  until the orphan sweep removes them.
+- Generation metadata is embedded into result PNGs (iTXt sidecar); the
+  gallery can restore cards from embedded signatures («Восстановить
+  карточки»).
+- Backup format v10: gallery cards travel with the backup
+  (merge/replace/rollback).
+- Folder-first gallery view: the character folder is the source of truth,
+  cards are metadata.
+- Post carousel: paid cards attach to the originating post; inline shells
+  render as a single post plate with a cover carousel and origin retry.
+- Launcher: story items with identity guard and forced reruns, hold and
+  right-click action menus.
+- Chat references can be pinned to every generation; request bodies are
+  fitted per provider with a learned 413 budget.
+- Reference storage v4: suitable sources pass through byte-identical
+  (≤2048px, ≤8 MB), others re-encode at 2048px/JPEG 0.95; aggregate
+  reference budget 50→128 MB.
+- Templates import/export via text files and zip.
+- Settings: per-chat picture display controls.
+- Bridge: the auto-refs resolver persists and is on by default.
+- Settings → «Ничьи файлы»: orphan sweep over URIS_Refs/URIS_Thumbs with a
+  report list and a confirmed batch delete.
+- `clean` lifecycle hook: extension removal wipes URIS-owned server data
+  after an explicit confirmation.
+- CI: GitHub Actions runs the suite on Node 22/24; this CHANGELOG.
+- Ingest thumbnails: pool tiles and the picker decode a 512px webp instead
+  of the full edge-1024 image; old records fall back automatically.
 
 ### Fixed
 - Queue row retry («Повторить») runs the same duplicate-run guard as the
@@ -32,23 +65,23 @@ in the git log.
   fields) are scrubbed at the log-buffer, netdump and backup boundaries.
 - Transport failures name the endpoint they hit (method + origin/path, no
   query).
-
-### Added
-- Settings → «Ничьи файлы»: orphan sweep over URIS_Refs/URIS_Thumbs with a
-  report list and a confirmed batch delete.
-- `clean` lifecycle hook: extension removal wipes URIS-owned server data
-  after an explicit confirmation. `auto_update` enabled.
-- CI: GitHub Actions runs the suite on Node 22/24; this CHANGELOG.
-- Ingest thumbnails: pool tiles and the picker decode a 512px webp instead
-  of the full edge-1024 image; old records fall back automatically.
+- A failed store write throttles its repeated warn alongside the toast —
+  the diagnostic log ring no longer floods on a dead server.
 
 ### Changed
+- settings.json shed ~30%: the shield registry stores bare urls (no dead
+  name field) and no longer tracks user/images entries ST never read; the
+  dead settings-blob templates copy is dropped after imports and on init.
+- WARN/ERROR log lines live in their own ring — an INFO flood can no longer
+  evict them from the diagnostic dump.
 - Imported references carrying an external image URL lose it (the URL used
   to ride every tile's `<img src>` and the generation-time fetch).
 - A manual submit confirms when the same post already has a generation in
   flight outside the queue.
 - README capped at 80 lines; honest limitations (Data Maid, auto-retry,
   two-tab merge) moved to USER_GUIDE.md.
+- `auto_update` stays off: updates land only when you press
+  «Check for updates» / Update.
 
 ## [0.9.8] — 2026-10-30
 
