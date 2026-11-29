@@ -18,6 +18,7 @@
  */
 
 import { createFileStore } from './file-store.js';
+import { saveSettings, sharedConnectionSettings } from './core.js';
 
 export const TEMPLATE_FILE_NAME = 'uris_templates.json';
 export const TEMPLATE_STORE_VERSION = 1;
@@ -74,6 +75,27 @@ export async function applyTemplateMutation(mutator) {
 export async function replaceTemplateRecords(records) {
     if (await store.ready() !== 'file') return false;
     await store.replace(Array.isArray(records) ? records : []);
+    return true;
+}
+
+/**
+ * One-shot init purge: the settings-blob `imageConnections.templates` copy is
+ * dead weight once the file store owns the records (nothing reads it; the
+ * exporter overlays the live store). Dropped only when it matches the store
+ * exactly — an import that failed to reach a readonly store must keep its
+ * blob home.
+ * @returns {Promise<boolean>} whether the copy was dropped
+ */
+export async function dropLegacySettingsTemplates() {
+    if (await store.ready() !== 'file') return false;
+    const blob = sharedConnectionSettings().templates;
+    if (!Array.isArray(blob) || blob.length === 0) return false;
+    const stored = await listTemplateRecords();
+    if (!Array.isArray(stored) || stored.length === 0) return false;
+    const byId = list => [...list].sort((a, b) => String(a?.id).localeCompare(String(b?.id)));
+    if (JSON.stringify(byId(blob)) !== JSON.stringify(byId(stored))) return false;
+    delete sharedConnectionSettings().templates;
+    saveSettings();
     return true;
 }
 

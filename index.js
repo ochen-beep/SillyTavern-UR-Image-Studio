@@ -165,6 +165,13 @@ async function init() {
         .then(m => m.migrateStoredBinaries())
         .catch(e => warn('binaries migration:', e?.message || e));
 
+    // One-shot: the settings-blob templates copy is dead weight now that the
+    // file store owns the records (dropped only when it matches the store).
+    void import('./src/template-file-store.js')
+        .then(m => m.dropLegacySettingsTemplates())
+        .then(dropped => { if (dropped) log('purged the legacy settings-blob templates copy'); })
+        .catch(e => warn('templates blob purge:', e?.message || e));
+
     // v4: 6 tabs (API / References / Generation / Gallery / Templates / Settings)
     // Lazy render: a tab module loads on first open, not at tavern startup
     // (the first open pays a single dynamic import).

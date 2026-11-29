@@ -673,7 +673,14 @@ export async function importUrisData(data, options = {}) {
             };
             const restoredPresets = cloneExact(restoredShared?.presets);
 
-            if (Array.isArray(restoredTemplates)) await replaceTemplateStoreRecords(restoredTemplates);
+            const templatesStored = Array.isArray(restoredTemplates)
+                ? await replaceTemplateStoreRecords(restoredTemplates)
+                : false;
+            // The store accepted the records: the settings-blob copy is dead
+            // weight (nothing reads it; the exporter overlays the live store)
+            // — drop it so the import does not re-bloat settings.json. A
+            // readonly store keeps the blob as the records' only home.
+            if (templatesStored && restoredShared) delete restoredShared.templates;
             // Only a backup that CARRIES a section may overwrite that file
             // store. Reading the (stripped, post-migration) settings copy for a
             // section the backup never had would replace live data with empty

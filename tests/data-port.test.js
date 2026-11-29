@@ -41,6 +41,7 @@ const {
     exportUrisData, importUrisData,
     normalizeBackup, sanitizeBackupValue, summarizeBackup,
 } = await import('../src/data-port.js');
+const { listTemplateRecords, flushTemplateWrites } = await import('../src/template-file-store.js');
 
 function seed() {
     memoryStore.clear();
@@ -603,7 +604,11 @@ test('imports shared data without extension settings, including settings-free sn
         shared: { templates: [{ id: 'portable-template' }] },
         imageConnections: { server: [] },
     });
-    assert.deepEqual(settingsContainer[MODULE_NAME]?.imageConnections, { templates: [{ id: 'portable-template' }] });
+    await flushTemplateWrites();
+    // The file store accepted the records → the settings-blob copy is dropped
+    // (nothing reads it; the exporter overlays the live store).
+    assert.deepEqual(settingsContainer[MODULE_NAME]?.imageConnections, {});
+    assert.deepEqual((await listTemplateRecords()).map(t => t.id), ['portable-template']);
 });
 
 test('merge mode unions refs/folders/templates/presets/connections by id instead of replacing', async () => {
@@ -633,10 +638,13 @@ test('merge mode unions refs/folders/templates/presets/connections by id instead
     assert.deepEqual(ic.refs.map(r => r.id).sort(), ['ref-existing', 'ref-new']);
     assert.equal(ic.refs.find(r => r.id === 'ref-existing').name, 'Override', 'incoming overrides same id');
     assert.deepEqual(ic.folders.map(f => f.id).sort(), ['folder-existing', 'folder-new']);
-    assert.deepEqual(ic.templates.map(t => t.id).sort(), ['tpl-existing', 'tpl-new']);
     assert.deepEqual(ic.presets.map(p => p.id).sort(), ['preset-existing', 'preset-new']);
     assert.deepEqual(ic.connections.map(c => c.id).sort(), ['conn-existing', 'conn-new']);
     assert.deepEqual(ic.catalogs, { keep: true }, 'non-collection fields preserved');
+    // Templates live in the file store; the merged blob copy is dropped.
+    assert.equal(Object.hasOwn(ic, 'templates'), false, 'blob templates copy dropped');
+    await flushTemplateWrites();
+    assert.deepEqual((await listTemplateRecords()).map(t => t.id).sort(), ['tpl-existing', 'tpl-new']);
 });
 
 test('replace removes the current chat binding when the backup has no binding', async () => {
