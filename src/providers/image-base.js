@@ -127,6 +127,24 @@ export function assertEncodedReferenceCount(expected, encoded, encoding) {
   }
 }
 
+/**
+ * Merge whitelisted connection extraBody keys into an adapter payload. The
+ * extraBody field is the connection card's escape hatch for provider-specific
+ * parameters (NovelAI tuning: negative_prompt/steps/sampler/…). Only keys in
+ * `allowedKeys` travel — strict schemas (AniworldAI GenerateRequest is
+ * additionalProperties:false) hard-fail on unknown members, so a typo must be
+ * dropped, not wired. A payload field the adapter already built wins: extraBody
+ * never clobbers adapter-owned keys.
+ */
+export function mergeWhitelistedExtraBody(payload, extraBody, allowedKeys) {
+  const extra = extraBody && typeof extraBody === 'object' && !Array.isArray(extraBody) ? extraBody : {};
+  for (const key of allowedKeys) {
+    const value = extra[key];
+    if (value !== undefined && value !== null && value !== '' && payload[key] === undefined) payload[key] = value;
+  }
+  return payload;
+}
+
 /** Enforce the persisted route's reference contract before any provider dispatch. */
 export function assertReferencePolicy(route, request) {
   const references = request?.references ?? [];

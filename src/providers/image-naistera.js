@@ -12,7 +12,7 @@
  * overall timeoutMs deadline and the caller's AbortSignal: one POST, then
  * read-only GETs — never a second paid POST.
  */
-import { imageResultFromValue, providerError, readJsonResponse, authProfileFor, referencesFor, requireInvocation, diagnosticRequestOptions } from './image-base.js';
+import { imageResultFromValue, providerError, readJsonResponse, authProfileFor, referencesFor, requireInvocation, diagnosticRequestOptions, mergeWhitelistedExtraBody } from './image-base.js';
 import { resolveEndpoint, interpolatePath } from '../endpoint-utils.js';
 import { sleep, pollUntil, abortError as baseAbortError } from '../async-utils.js';
 import { getProviderDescriptor } from '../provider-descriptors.js';
@@ -22,6 +22,9 @@ const POLL_INTERVAL_MS = NAISTERA_DESCRIPTOR?.polling?.intervalMs || 2500;
 const ASPECT_RATIOS = new Set(NAISTERA_DESCRIPTOR?.parameters?.aspectRatios || []);
 const PRESETS = new Set(NAISTERA_DESCRIPTOR?.parameters?.presets || []);
 const TERMINAL_STATES = new Set(['completed', 'succeeded', 'done', 'failed', 'error', 'cancelled', 'canceled']);
+// NovelAI tuning parameters accepted by the wire contract (GenerateRequest on
+// AniworldAI; negative_prompt is documented on naistera.org too).
+const EXTRA_BODY_KEYS = ['negative_prompt', 'steps', 'sampler', 'scale', 'cfg_rescale', 'seed'];
 
 function naisteraAuthError(code, message) {
     const error = providerError(code, message);
@@ -171,6 +174,7 @@ export async function generateNaisteraImage(input) {
     const preset = request?.preset ?? connection?.extraBody?.preset;
     const effectiveRequest = preset === undefined ? request : { ...request, preset };
     const { payload, references } = body(route, effectiveRequest, parsedReferences);
+    mergeWhitelistedExtraBody(payload, connection?.extraBody, EXTRA_BODY_KEYS);
     if (references.length && route?.capabilities?.references !== 'supported') {
         throw providerError('REFERENCES_UNSUPPORTED', 'Naistera reference support was not declared for this model; the request was stopped before the paid POST.');
     }

@@ -64,6 +64,23 @@ test('openai-images sends JSON generations and normalizes URL results', async ()
   assert.equal(transport.calls[0].timeoutMs, 4100);
 });
 
+test('openai-images merges whitelisted extraBody tuning keys into generations', async () => {
+  const transport = makeTransport(jsonResponse({ data: [{ url: 'https://cdn.example/result.png' }] }));
+  await invokeImageProvider({
+    endpoint: 'https://api.example/v1', apiKey: 'secret',
+    connection: { timeoutMs: 4100, extraBody: { negative_prompt: 'blurry', seed: 7, steps: 28, guidance_scale: 5, bogus: 'nope', model: 'hijack' } },
+    route: route('openai-images', 'nai-v4.5-full-image'),
+    request: { prompt: 'A lighthouse', references: [] }, transport,
+  });
+  const wire = JSON.parse(transport.calls[0].options.body);
+  assert.equal(wire.negative_prompt, 'blurry');
+  assert.equal(wire.seed, 7);
+  assert.equal(wire.steps, 28);
+  assert.equal(wire.guidance_scale, 5);
+  assert.equal(wire.bogus, undefined);
+  assert.equal(wire.model, 'nai-v4.5-full-image');
+});
+
 test('openai-images sends edits as JSON with images[].image_url data URLs when the connection opts in', async () => {
   const transport = makeTransport(jsonResponse({ data: [{ b64_json: 'cmVzdWx0' }] }));
   const result = await invokeImageProvider({

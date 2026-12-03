@@ -1,7 +1,7 @@
 // @ts-check
 import { trace } from '../core.js';
 import { summarizeReference } from '../references.js';
-import { imageResultFromValue, providerError, readJsonResponse, authProfileFor, referencesFor, requireInvocation, assertEncodedReferenceCount, diagnosticRequestOptions, ASPECT_SIZES } from './image-base.js';
+import { imageResultFromValue, providerError, readJsonResponse, authProfileFor, referencesFor, requireInvocation, assertEncodedReferenceCount, diagnosticRequestOptions, mergeWhitelistedExtraBody, ASPECT_SIZES } from './image-base.js';
 import { resolveEndpoint } from '../endpoint-utils.js';
 import { getProviderDescriptor } from '../provider-descriptors.js';
 import { resolveWireGeometry, resolveWireQuality } from '../wire-params.js';
@@ -10,6 +10,10 @@ import { probePreflightDelivery } from '../image-transport.js';
 import { editDialectHintFor, noteEditDialectOutcome } from '../delivery-evidence.js';
 
 const DESCRIPTOR = getProviderDescriptor('openai-images');
+
+// extraBody keys accepted by the AniworldAI ImagesRequest schema (NovelAI
+// tuning); other gateways see them only when a connection opts in.
+const EXTRA_BODY_KEYS = ['negative_prompt', 'seed', 'steps', 'guidance_scale'];
 
 // Map all VALID_ASPECT_RATIOS (core.js) to OpenAI-compatible image sizes. The
 // shared table lives in image-base.js (same vocabulary as Pollinations). The
@@ -94,7 +98,7 @@ function wireGeometry(route, request) {
   return resolveWireGeometry({ route, aspectRatio: request?.aspectRatio, fallbackTable: sizesForRoute(route) });
 }
 
-function generationBody(route, request, geometry = wireGeometry(route, request)) {
+function generationBody(route, request, geometry = wireGeometry(route, request), extraBody = null) {
   const size = geometry.param === 'size' ? geometry.value : undefined;
   const aspectRatio = geometry.param === 'aspect_ratio' ? geometry.value : undefined;
   const quality = wireQuality(route, request?.quality);
@@ -107,14 +111,14 @@ function generationBody(route, request, geometry = wireGeometry(route, request))
   // 'response_format'" on strict gateways). GPT Image always
   // returns base64 anyway, and `parse` below accepts both b64_json and url, so
   // omitting it is strictly safer across providers.
-  return {
+  return mergeWhitelistedExtraBody({
     model: route.modelId,
     prompt: String(request?.prompt || ''),
     n: 1,
     ...(size ? { size } : {}),
     ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}),
     ...(quality ? { quality } : {}),
-  };
+  }, extraBody, EXTRA_BODY_KEYS);
 }
 
 // input_fidelity is documented ONLY for gpt-image-1. Sending it to any other
@@ -318,8 +322,8 @@ function editsExhaustedError(jsonError, imgError) {
  * only ever fires as the last rung of the auto chain, never as a first
  * attempt.
  */
-function generationsImageBody(route, request, references) {
-  const body = generationBody(route, request);
+function generationsImageBody(route, request, references, extraBody = null) {
+  const body = generationBody(route, request, wireGeometry(route, request), extraBody);
   body.image = references.map(ref => ref.dataUrl);
   return body;
 }
@@ -331,7 +335,7 @@ function sendGenerationsImageEdit({ endpoint, route, request, references, transp
   }
   const geometry = wireGeometry(route, request);
   const quality = wireQuality(route, request?.quality);
-  const payload = generationsImageBody(route, request, references);
+  const payload = generationsImageBody(route, request, references, connection?.extraBody);
   const proxyRoute = {
     ...route,
     transport: { ...route.transport, initialDelivery: 'proxy' },
@@ -538,7 +542,7 @@ export async function generateOpenAIImage(input) {
     return await dispatchEditWithDialectChain({ endpoint, route, request, references, transport, headers, signal, connection, diagnostic });
   }
   const geometry = wireGeometry(route, request);
-  const payload = generationBody(route, request, geometry);
+  const payload = generationBody(route, request, geometry, connection?.extraBody);
   const response = await transport.requestJson(generationUrl(endpoint), diagnosticRequestOptions({ method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal }, diagnostic, { bodyKind: 'json', parameterSource: geometry.source, wireFields: ['model', 'prompt', 'n', ...(payload.size ? ['size'] : []), ...(payload.aspect_ratio ? ['aspect_ratio'] : []), ...(payload.quality ? ['quality'] : [])] }), route, connection.timeoutMs);
   return { ...parse(await readJsonResponse(response, 'OpenAI Images', authProfileFor(route?.generationContract))), warnings: paramWarnings(route, request) };
 }

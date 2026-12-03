@@ -80,6 +80,36 @@ test('Naistera adapter handles a synchronous generate response without polling',
     assert.equal(result.mimeType, 'image/png');
 });
 
+test('Naistera extraBody merges whitelisted tuning keys and drops the rest', async () => {
+    const calls = transport(response(fixture('generate-sync.json')));
+    await invokeImageProvider({
+        endpoint: 'https://naistera.org',
+        apiKey: 'tg-token',
+        connection: {
+            timeoutMs: 30000,
+            extraBody: {
+                negative_prompt: 'blurry', steps: 23, sampler: 'k_euler', scale: 6,
+                cfg_rescale: 0.5, seed: 42, bogus: 'nope', model: 'hijack', prompt: 'hijack',
+            },
+        },
+        route: route(),
+        request: { prompt: 'A lighthouse', references: [] },
+        transport: calls,
+    });
+    const wire = JSON.parse(calls.calls[0].options.body);
+    assert.equal(wire.negative_prompt, 'blurry');
+    assert.equal(wire.steps, 23);
+    assert.equal(wire.sampler, 'k_euler');
+    assert.equal(wire.scale, 6);
+    assert.equal(wire.cfg_rescale, 0.5);
+    assert.equal(wire.seed, 42);
+    assert.equal(wire.bogus, undefined);
+    // adapter-owned fields survive the merge
+    assert.equal(wire.model, 'nano-banana');
+    assert.equal(wire.prompt, 'A lighthouse');
+    assert.equal(wire.sync, false);
+});
+
 test('Naistera adapter polls a job to completion with read-only GETs', async () => {
     const calls = transport(call => {
         if (call === 1) return response(fixture('generate-accepted.json'));
