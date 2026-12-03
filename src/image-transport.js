@@ -20,6 +20,7 @@ import { fetchWithTimeout, getCtx, trace } from './core.js'
 import { recordDiagnosticEvent } from './diagnostic-events.js';
 import { autoFetch, proxiedFetch, isCorsOrNetworkError, isCorsProxyAvailable } from './proxy.js';
 import { notePreflightOracleDead, noteDeliveryPostOutcome } from './delivery-evidence.js';
+import { attributionHeaders } from './plugin-attribution.js';
 
 /** Typed code for the multipart-over-direct-CORS rejection (no export of the string elsewhere). */
 export const MULTIPART_CORS_REQUIRED = 'MULTIPART_CORS_REQUIRED';
@@ -156,6 +157,9 @@ function stampEndpoint(error, url, method) {
 
 export async function fetchImageRoute(url, options = {}, route, timeoutMs = 120000) {
     const transport = transportFor(route, options);
+    // Plugin attribution (X-Title) merged once so direct, proxy-first and
+    // oracle-rescued dispatches all carry it.
+    options = { ...options, headers: { ...attributionHeaders(url), ...(options.headers ?? {}) } };
     const method = String(options.method || 'GET').toUpperCase();
     const diagnostic = options.__urisDiagnostic || null;
     const rootAttemptId = diagnostic?.attemptId || attemptId();

@@ -95,7 +95,9 @@ test('fetchImageRoute returns the direct JSON response and preserves request hea
         assert.equal(calls.length, 1);
         assert.equal(calls[0].viaProxy, false);
         assert.equal(calls[0].options.method, 'POST');
-        assert.equal(calls[0].options.headers, headers);
+        // Value equality: the transport merges attribution headers, so the
+        // caller's object is copied, not passed through by reference.
+        assert.deepEqual(calls[0].options.headers, headers);
         assert.equal(calls[0].options.body, body);
     } finally { restore(); }
 });

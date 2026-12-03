@@ -113,6 +113,8 @@ export function render(root) {
                 </div>
                 <label class="checkbox_label"><input type="checkbox" id="uris_auto_retry_ambiguous" ${state.settings.autoRetryAmbiguous === true ? 'checked' : ''}><span>Авто-повтор при неоднозначной доставке (очередь)</span></label>
                 <small class="uris-hint">Если прямой запрос к шлюзу ушёл «без ответа», задача один раз переотправится сама — следующая попытка пойдёт через прокси. Выключено по умолчанию: повтор возможной уже оплаченной генерации — на вашей совести.</small>
+                <label class="checkbox_label"><input type="checkbox" id="uris_send_plugin_name" ${state.settings.sendPluginName !== false ? 'checked' : ''}><span>Отправлять имя плагина шлюзам AniworldAI</span></label>
+                <small class="uris-hint">Для коннектов на *.aniworldai.org к запросам добавляется служебный заголовок «X-Title: UR-Image-Studio/версия» — атрибуция плагина без каких-либо данных пользователя. Отключите, если не хотите, чтобы шлюз знал об использовании расширения.</small>
             </section>
             <section class="uris-settings-section">
                 <h3>Внешний мост <small class="uris-hint">(эксперимент)</small></h3>
@@ -271,6 +273,10 @@ function bindBehaviorToggles(root) {
     });
     root.querySelector('#uris_auto_retry_ambiguous')?.addEventListener('change', e => {
         state.settings.autoRetryAmbiguous = e.target.checked === true;
+        saveSettings();
+    });
+    root.querySelector('#uris_send_plugin_name')?.addEventListener('change', e => {
+        state.settings.sendPluginName = e.target.checked === true;
         saveSettings();
     });
     root.querySelector('#uris_use_all_params')?.addEventListener('change', e => {

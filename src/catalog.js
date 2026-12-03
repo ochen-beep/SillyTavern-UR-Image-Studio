@@ -2,6 +2,7 @@
 import { isCorsOrNetworkError } from './proxy.js';
 import { tryGunzipIfMagic, readCloneBytes, decompressBytes } from './decompress-body.js';
 import { tunnelBypassHeaders } from './tunnel-bypass.js';
+import { attributionHeaders } from './plugin-attribution.js';
 import { trace, warn, decodeZstdBytes } from './core.js'
 
 function text(value) {
@@ -347,6 +348,7 @@ async function request(url, apiKey, fetcher, proxiedFetcher, headers, timeoutMs,
         // the ST /proxy/ middleware forwards request headers verbatim.
         headers: {
             ...tunnelBypassHeaders(url),
+            ...attributionHeaders(url),
             ...headers,
             ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
         },

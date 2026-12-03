@@ -263,6 +263,7 @@ export const defaultSettings = Object.freeze({
     retryDelay: 1000,
     // Опыт доставки/диалекта — delivery-evidence.js; авто-повтор — pipeline-queue.js.
     autoRetryAmbiguous: false, // одна автоматическая переотправка очеред-задачи при IMAGE_DELIVERY_AMBIGUOUS
+    sendPluginName: true,      // X-Title attribution to *.aniworldai.org (plugin revenue-share program)
     galleryLimit: 0,           // 0 = no limit
     windowGeometry: null,      // {left,top,width,height}
     uiScale: 1,                // content zoom multiplier for the floating window (Settings tab)
@@ -468,6 +469,8 @@ export function loadSettings() {
     // Debug must be opt-in; never treat persisted strings or numbers as enabled.
     s.debugMode = s.debugMode === true;
     s.useParametersForAllChats = s.useParametersForAllChats === true;
+    // Attribution default-on; only an explicit persisted false disables it.
+    s.sendPluginName = s.sendPluginName !== false;
     const globalDefaults = s.globalGenerationDefaults;
     s.globalGenerationDefaults = {
         modelId: typeof globalDefaults?.modelId === 'string' && globalDefaults.modelId.trim() ? globalDefaults.modelId.trim() : null,
