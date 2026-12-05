@@ -8,7 +8,7 @@
  */
 import { state, fnv1aHex, getCtx, emitWindowEvent } from './core.js';
 import { randomToken } from './random.js';
-import { buildStage1ContextParts } from './stage1-context.js';
+import { applyStage1Budget, buildStage1ContextParts, stage1BudgetChars } from './stage1-context.js';
 import { recordDiagnosticEvent, hashDiagnosticId } from './diagnostic-events.js';
 import { generatePromptText } from './text-api.js';
 import { getTemplate } from './prompt-templates.js';
@@ -158,7 +158,10 @@ export async function runStage1ForDraft(input, onStatus = () => {}, signal, opts
                 template,
                 messageText,
                 snapshot,
-                generateText: (system, user, sig, status) => generatePromptText(system, user, status, sig, stage1RequestId, contextParts),
+                generateText: (system, user, sig, status) => {
+                    const parts = applyStage1Budget([user, ...contextParts], stage1BudgetChars());
+                    return generatePromptText(system, parts[0], status, sig, stage1RequestId, parts.slice(1));
+                },
                 signal: useSignal,
                 onStatus,
             });
@@ -179,7 +182,9 @@ export async function runStage1ForDraft(input, onStatus = () => {}, signal, opts
                 outcome: apply.applied ? 'applied' : apply.reason || 'superseded',
                 durationMs: performance.now() - startedAt,
                 details: {
-                    resultChars: typeof result === 'string' ? result.length : null,
+                    // executeStage1 returns an object ({prompt, raw, ...}) —
+                    // log the built prompt size, not a string-typeof check.
+                    resultChars: result?.prompt ? String(result.prompt).length : null,
                     templateId: effectiveTemplateId || null,
                     // Which pool references the resolver matched against the source
                     // post — the Stage 1 context block sent to the text LLM.

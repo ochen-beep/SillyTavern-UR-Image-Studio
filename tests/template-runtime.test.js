@@ -145,6 +145,14 @@ test('buildStage1Messages base mode contains scene instruction and text', () => 
     assert.match(result.user, /She enters\./);
 });
 
+test('buildStage1Messages does not cap long scene text (total budget applies later)', () => {
+    const filler = 'x'.repeat(15000);
+    const scene = `She enters. ${filler}`;
+    const snapshot = makeSnapshot(scene);
+    const result = buildStage1Messages({ template: null, messageText: scene, snapshot });
+    assert.ok(result.user.includes(filler), 'scene text beyond 12k survives fully');
+});
+
 test('buildStage1Messages instruction mode uses template instruction', () => {
     const snapshot = makeSnapshot('She enters.');
     const template = { id: 't1', type: 'instruction', instruction: 'You are a director.' };

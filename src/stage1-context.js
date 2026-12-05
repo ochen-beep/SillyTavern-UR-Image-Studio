@@ -13,13 +13,17 @@
  *  - history: the last N chat messages before the anchor post, skipping
  *    is_system/is_hidden, formatted as "Name: text".
  */
-import { state, log } from './core.js';
+import { state, log, normalizeStage1Budget } from './core.js';
 
 const PERSONA_MAX_CHARS = 2000;
 const CHARACTER_MAX_CHARS = 4000;
 const LORE_MAX_CHARS = 4000;
 const HISTORY_MAX_CHARS = 8000;
 const HISTORY_MSG_MAX_CHARS = 2000;
+// A part left with less room than this is dropped whole — a tiny fragment is
+// worse for the LLM than an absent block. The scene part never goes below it.
+const BUDGET_MIN_PART_CHARS = 200;
+const SCENE_TRUNCATED_MARKER = '\n…(scene truncated)';
 
 /** Прочитанные тумблеры (строгие booleans, depth 0 = выключено). */
 export function stage1ContextSettings() {
@@ -30,6 +34,41 @@ export function stage1ContextSettings() {
         lore: s.stage1IncludeLore === true,
         historyDepth: Number.isFinite(s.stage1HistoryDepth) ? s.stage1HistoryDepth : 0,
     };
+}
+
+/** Effective Stage 1 user-payload budget in chars (0 = no limit). */
+export function stage1BudgetChars() {
+    return normalizeStage1Budget(state.settings?.stage1ContextBudget);
+}
+
+/**
+ * Total-budget trim over the Stage 1 user payload: `[scenePart, ...extras]`.
+ * Within budget (or budget 0) the list passes through unchanged; otherwise
+ * parts are clipped last-to-first — history first, scene last — each with a
+ * '…' marker (scene gets an explicit "(scene truncated)" marker). The scene
+ * part is never trimmed below BUDGET_MIN_PART_CHARS.
+ * @param {string[]} parts
+ * @param {number} budget
+ * @returns {string[]}
+ */
+export function applyStage1Budget(parts, budget) {
+    const list = (Array.isArray(parts) ? parts : []).map(p => String(p ?? '')).filter(p => p.trim());
+    if (!Number.isFinite(budget) || budget <= 0) return list;
+    let total = list.reduce((sum, p) => sum + p.length, 0);
+    if (total <= budget) return list;
+    for (let i = list.length - 1; i >= 0 && total > budget; i--) {
+        const allowance = i === 0
+            ? Math.max(budget - (total - list[i].length), BUDGET_MIN_PART_CHARS)
+            : budget - (total - list[i].length);
+        if (allowance < BUDGET_MIN_PART_CHARS) {
+            total -= list[i].length;
+            list[i] = '';
+            continue;
+        }
+        list[i] = list[i].slice(0, allowance) + (i === 0 ? SCENE_TRUNCATED_MARKER : '…');
+        total = budget;
+    }
+    return list.filter(p => p.trim());
 }
 
 function clip(text, max) {

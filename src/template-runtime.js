@@ -72,7 +72,9 @@ export function buildStage1Messages({ template, messageText, snapshot, macroReso
     const expand = typeof macroResolver === 'function' ? macroResolver : resolveSTMacros;
     const contextBlock = buildContextBlock(snapshot);
     const sceneText = String(messageText || '');
-    const user = `Scene:\n"""\n${sanitizePrompt(expand(sceneText)).slice(0, 12000)}\n"""${contextBlock}`;
+    // Uncapped here: the whole user payload (scene + references + context
+    // parts) is trimmed by the stage1ContextBudget budget (stage1-context.js).
+    const user = `Scene:\n"""\n${sanitizePrompt(expand(sceneText))}\n"""${contextBlock}`;
 
     if (templateType === 'base') {
         return { templateType, system: expand(BASE_SCENE_INSTRUCTION), user };

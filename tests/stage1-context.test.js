@@ -109,3 +109,52 @@ test('buildProfileMessages: массив user-блоков → отдельны�
         { role: 'user', content: 'only user' },
     ]);
 });
+
+test('applyStage1Budget: в пределах бюджета и при 0 — passthrough', () => {
+    const parts = ['scene text', '[Persona: x]', '[Chat history: y]'];
+    assert.deepEqual(mod.applyStage1Budget(parts, 100_000), parts);
+    assert.deepEqual(mod.applyStage1Budget(parts, 0), parts);
+});
+
+test('applyStage1Budget: перерасход режется с хвоста — history первой, сцена не тронута', () => {
+    const scene = 'S'.repeat(1000);
+    const persona = '[Persona: ' + 'P'.repeat(500) + ']';
+    const history = '[Chat history: ' + 'H'.repeat(500) + ']';
+    // 1000 + 511 + 515 = 2026 > 1200: history (allowance < 200) выбрасывается,
+    // persona (allowance 200) клипается до 200 + '…', сцена остаётся целой.
+    const out = mod.applyStage1Budget([scene, persona, history], 1200);
+    assert.equal(out.length, 2);
+    assert.equal(out[0], scene);
+    assert.equal(out[1], '[Persona: ' + 'P'.repeat(190) + '…');
+    assert.ok(!out.some(p => p.includes('Chat history')));
+});
+
+test('applyStage1Budget: сцену режет последней, с явным маркером и полом 200', () => {
+    const scene = 'S'.repeat(2000);
+    const out = mod.applyStage1Budget([scene, '[Persona: x]'], 500);
+    // persona: allowance отрицательный → выброшена; сцена получает весь
+    // остаток бюджета (500 ≥ floor 200) + явный маркер обрезки
+    assert.equal(out.length, 1);
+    assert.ok(out[0].startsWith('S'.repeat(500)));
+    assert.ok(out[0].endsWith('…(scene truncated)'));
+    assert.equal(out[0].length, 500 + '\n…(scene truncated)'.length);
+});
+
+test('applyStage1Budget: пустые и не-строчные части отбрасываются', () => {
+    assert.deepEqual(mod.applyStage1Budget(['scene', '', null, '   '], 1000), ['scene']);
+});
+
+test('normalizeStage1Budget: мусор → дефолт, клампы 0..1M, floor', () => {
+    const { normalizeStage1Budget } = core;
+    assert.equal(normalizeStage1Budget('abc'), 120000);
+    assert.equal(normalizeStage1Budget(undefined), 120000);
+    // Пустая строка/пробел — «поле очищено», не «без ограничения»
+    assert.equal(normalizeStage1Budget(''), 120000);
+    assert.equal(normalizeStage1Budget('   '), 120000);
+    assert.equal(normalizeStage1Budget(null), 120000);
+    assert.equal(normalizeStage1Budget(0), 0);
+    assert.equal(normalizeStage1Budget(-5), 0);
+    assert.equal(normalizeStage1Budget(5_000_000), 1_000_000);
+    assert.equal(normalizeStage1Budget(37.9), 37);
+    assert.equal(normalizeStage1Budget('500000'), 500000);
+});

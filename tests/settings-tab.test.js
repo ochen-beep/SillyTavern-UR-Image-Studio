@@ -86,6 +86,18 @@ test('loadSettings clamps persisted scales and fills missing ones', () => {
     assert.equal(state.settings.fontScale, 1);
 });
 
+test('loadSettings keeps arbitrary stage1 history depth and normalizes budget', () => {
+    extensionSettings[MODULE_NAME] = { stage1HistoryDepth: 37, stage1ContextBudget: 99_999_999 };
+    loadSettings();
+    assert.equal(state.settings.stage1HistoryDepth, 37, 'arbitrary depth survives reload');
+    assert.equal(state.settings.stage1ContextBudget, 1_000_000, 'budget clamps to max');
+
+    extensionSettings[MODULE_NAME] = { stage1HistoryDepth: 'garbage' };
+    loadSettings();
+    assert.equal(state.settings.stage1HistoryDepth, 0, 'garbage depth falls back to 0');
+    assert.equal(state.settings.stage1ContextBudget, 120000, 'missing budget fills default');
+});
+
 test('applyUiScale publishes --uris-scale on documentElement', () => {
     state.settings.uiScale = 1.25;
     applyUiScale();

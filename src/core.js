@@ -292,6 +292,9 @@ export const defaultSettings = Object.freeze({
     stage1IncludeCharacter: false,
     stage1IncludeLore: false,
     stage1HistoryDepth: 0,
+    // Total Stage 1 user-payload budget in chars (scene + references + context
+    // parts); 0 = no limit. See stage1-context.js applyStage1Budget.
+    stage1ContextBudget: 120_000,
     // UI accordion state: sectionId -> true (open) | false (collapsed).
     // Default for a missing key = open. See src/ui/accordion-state.js.
     accordionState: {},
@@ -441,6 +444,19 @@ export function normalizeNotifyVolume(value) {
     return Math.min(100, Math.max(0, Math.round(n)));
 }
 
+const STAGE1_BUDGET_DEFAULT_CHARS = 120_000;
+const STAGE1_BUDGET_MAX_CHARS = 1_000_000;
+
+/** Clamp the Stage 1 context budget to 0..MAX chars (integer); 0 = no limit.
+ * Empty/garbage values fall back to the default — an accidentally cleared
+ * field must not disable the cap (Number('') === 0 would mean "no limit"). */
+export function normalizeStage1Budget(value) {
+    if (value == null || (typeof value === 'string' && !value.trim())) return STAGE1_BUDGET_DEFAULT_CHARS;
+    const n = Number(value);
+    if (!Number.isFinite(n)) return STAGE1_BUDGET_DEFAULT_CHARS;
+    return Math.max(0, Math.min(STAGE1_BUDGET_MAX_CHARS, Math.floor(n)));
+}
+
 /** Publish the current uiScale as the --uris-scale CSS custom property. */
 export function applyUiScale() {
     if (typeof document === 'undefined') return;
@@ -483,11 +499,12 @@ export function loadSettings() {
         s.accordionState = {};
     }
     // Stage 1 context (persona/card/lore/history): strict booleans; depth is
-    // 0/5/10/20, anything else → 0 (off).
+    // any integer 0–100 (0 = off); budget is clamped chars, 0 = no limit.
     s.stage1IncludePersona = s.stage1IncludePersona === true;
     s.stage1IncludeCharacter = s.stage1IncludeCharacter === true;
     s.stage1IncludeLore = s.stage1IncludeLore === true;
-    s.stage1HistoryDepth = [5, 10, 20].includes(s.stage1HistoryDepth) ? s.stage1HistoryDepth : 0;
+    s.stage1HistoryDepth = Math.max(0, Math.min(100, Math.floor(Number(s.stage1HistoryDepth) || 0)));
+    s.stage1ContextBudget = normalizeStage1Budget(s.stage1ContextBudget);
     // Инлайн: флаги — строгие booleans; триггер-профили всегда нормализованы.
     // null/мусор (дефолт) разворачивается в sanitizeTriggerList(DEFAULT_TRIGGERS),
     // а не в [img] — иначе нормализация стёрла бы дефолтные selfie/scene.

@@ -4,7 +4,7 @@
  * Layout: post-navigator, excerpt/stale badge, prompt editor, actions Stage 1 / Stage 2,
  * compact aspect/size/quality controls, references panel, Advanced (template/automation/queue).
  */
-import { state, getCtx, error, warn, abortGeneration, saveSettings } from '../core.js';
+import { state, getCtx, error, warn, abortGeneration, saveSettings, normalizeStage1Budget } from '../core.js';
 import { bindDetailsToggle } from './accordion-state.js';
 import { guardDuplicateSubmission } from './submit-guard.js';
 import { navigatePosts, getPostInfo, setFilter, setCurrentMsgId, getLastPostIndex } from '../post-navigator.js';
@@ -347,6 +347,14 @@ export function bindGenerate(root) {
         const depth = Math.max(0, Math.min(100, Math.floor(Number(e.target.value) || 0)));
         state.settings.stage1HistoryDepth = depth;
         e.target.value = String(depth);
+        saveSettings();
+    });
+    root.querySelector('#uris_s1_budget')?.addEventListener('change', e => {
+        // Same field contract as the history depth: clamped, persisted,
+        // mirrored back. 0 = no limit; garbage falls back to the default.
+        const budget = normalizeStage1Budget(e.target.value);
+        state.settings.stage1ContextBudget = budget;
+        e.target.value = String(budget);
         saveSettings();
     });
 

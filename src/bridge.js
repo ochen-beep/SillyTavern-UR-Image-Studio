@@ -31,7 +31,7 @@ import {
     VALID_ASPECT_RATIOS,
     VALID_IMAGE_SIZES,
 } from './core.js';
-import { buildStage1ContextParts } from './stage1-context.js';
+import { applyStage1Budget, buildStage1ContextParts, stage1BudgetChars } from './stage1-context.js';
 import { randomToken } from './random.js';
 import { resolveChatConfigSnapshot, buildCandidates } from './pipeline-config.js';
 import { resolveConnection, listImageConnections } from './connections.js';
@@ -887,12 +887,15 @@ async function buildPromptOnce(caller, requestId, parsed, controller, onStatus) 
             template,
             messageText,
             snapshot,
-            generateText: async (system, user, sig, status) => generatePromptText(
-                system, user, status, sig, requestId,
+            generateText: async (system, user, sig, status) => {
                 // Мост строит промпт над произвольным текстом: чат-история не
                 // привязана к якорю (msgId=null — хвост чата).
-                await buildStage1ContextParts(getCtx(), { msgId: null }),
-            ),
+                const parts = applyStage1Budget(
+                    [user, ...(await buildStage1ContextParts(getCtx(), { msgId: null }))],
+                    stage1BudgetChars(),
+                );
+                return generatePromptText(system, parts[0], status, sig, requestId, parts.slice(1));
+            },
             signal: controller.signal,
             onStatus,
         });
