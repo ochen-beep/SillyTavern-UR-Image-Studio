@@ -346,6 +346,32 @@ test('reconcileVisible: осиротевший pending → error-оболочк�
     shutdownRender();
 });
 
+test('reconcileVisible: retry story-строки идёт через rerollStory, не инлайн-путь', () => {
+    // Регресс 2026-12: retryManual звал модульную переменную _rerollStory
+    // (в render-manual.js не существует — всегда undefined), ветка была мертва,
+    // story-retry молча уходил в инлайн-перерисовку по живому тексту поста.
+    chatArr[0].mes = 'история без маркеров';
+    const { textEl } = buildChatDOM();
+    textEl.innerHTML = '';
+    const p = doc.createElement('p');
+    p.textContent = 'История без маркеров.';
+    textEl.appendChild(p);
+    upsertItem(0, { idx: -1, type: 'img', origin: 'story', descHash: 'm1', status: 'error', error: 'boom', createdAt: Date.now() });
+    const storyCalls = [];
+    const inlineJobs = [];
+    initRender({
+        reroll: (job) => { inlineJobs.push(job); return Promise.resolve(); },
+        rerollStory: (id) => { storyCalls.push(id); },
+    });
+    reconcileVisible();
+    const shell = textEl.querySelector('[data-uris-inl="manual"]');
+    assert.ok(shell, 'manual-оболочка смонтирована');
+    shell.querySelector('.uris-inl-btn').click();
+    assert.deepEqual(storyCalls, [0], 'rerollStory вызван с msgId поста');
+    assert.equal(inlineJobs.length, 0, 'инлайн-перерисовка не запускалась');
+    shutdownRender();
+});
+
 test('reconcileVisible: ✕ у живого pending → abort контроллера (аменда 2)', () => {
     const { textEl } = buildChatDOM();
     const controller = new AbortController();

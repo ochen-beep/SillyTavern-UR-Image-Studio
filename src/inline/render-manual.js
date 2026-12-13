@@ -340,7 +340,10 @@ function dismissRowButton(msgId, item) {
 function retryManual(msgId, item) {
     const notify = (e) => { try { toastr?.error(e?.message || e, 'URIS'); } catch { /* node */ } };
     try {
-        if (item.origin === 'story' && typeof _rerollStory === 'function') {
+        // Story rows rerun through the registered full-pipeline hook. The hook
+        // itself is module state of render.js — reach it via the getter
+        // (referencing the bare variable here is always undefined).
+        if (item.origin === 'story' && typeof getRerollStory() === 'function') {
             getRerollStory()(msgId);
             return;
         }
