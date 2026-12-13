@@ -57,12 +57,16 @@ export async function addToGallery(chatId, entry) {
     }
     let imagePath = full.imagePath || full.stGalleryPath || (isNativeGalleryPath(full.src) ? full.src : '');
     try {
+        // Same folder rule as the generation flow (image-api.js): materialize
+        // into the active scope's folder, or the folder-first gallery never
+        // lists the file and the card drops out of the grid.
+        const ch_name = getCharacterImageFolder();
         if (!imagePath && typeof full.src === 'string' && full.src) {
             const result = full.src.startsWith('data:') ? full.src : { kind: 'url', value: full.src };
-            imagePath = await materializeImageResult(result, { filename: `uris_${full.id}` });
+            imagePath = await materializeImageResult(result, { filename: `uris_${full.id}`, ch_name });
         }
         if (!imagePath && full.result) {
-            imagePath = await materializeImageResult(full.result, { filename: `uris_${full.id}` });
+            imagePath = await materializeImageResult(full.result, { filename: `uris_${full.id}`, ch_name });
         }
     } catch (error) {
         // Keep legacy server-recovery entries usable while native ST storage rolls out.

@@ -208,6 +208,36 @@ test('gallery facade materializes legacy provider URLs before indexing a native 
     assert.deepEqual(materializationCalls, ['https://images.example/legacy.png', '/api/images/upload']);
 });
 
+test('addToGallery materializes into the active scope folder, not the default one', async () => {
+    // Регресс 2026-12: materializeImageResult звался без ch_name, файл падал в
+    // дефолтную папку «UR Image Studio», а folder-first галерея листает
+    // getCharacterImageFolder() («URIS Studio» на welcome-экране) — карточка
+    // исчезала из сетки. Правило папки должно совпадать с image-api.js.
+    const calls = [];
+    globalThis.SillyTavern = {
+        getContext: () => ({
+            extensionSettings: {},
+            getRequestHeaders: () => ({ Authorization: 'Bearer st-token' }),
+            saveSettingsDebounced: () => {},
+        }),
+    };
+    globalThis.fetch = async (url, options) => {
+        calls.push({ url, options });
+        if (url === 'https://images.example/scope.png') {
+            return { ok: true, blob: async () => new Blob(['image-bytes'], { type: 'image/png' }) };
+        }
+        return { ok: true, text: async () => '', json: async () => ({ path: 'user/images/URIS%20Studio/uris_scope.png' }) };
+    };
+    const { addToGallery } = await import('../src/storage.js');
+
+    await addToGallery('chat-1', { id: 'scope', src: 'https://images.example/scope.png', prompt: 'portrait' });
+
+    const upload = calls.find(call => call.url === '/api/images/upload');
+    assert.ok(upload, 'материализация дошла до /api/images/upload');
+    assert.equal(JSON.parse(upload.options.body).ch_name, 'URIS Studio',
+        'файл кладётся в папку активного скоупа (welcome-экран = studio folder)');
+});
+
 test('gallery authority is shared index only and clearGallery removes only the active chat cards', async () => {
     const writes = [];
     const context = {
