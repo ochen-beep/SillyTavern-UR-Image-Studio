@@ -1132,3 +1132,54 @@ test('sidebar: новая папка видна сразу после «＋», �
         root.removeChild(el);
     }
 });
+
+test('grid: удалённый референс исчезает из сетки сразу, без смены вкладки/папки', async () => {
+    const { document, root } = makeFakeDocument();
+    globalThis.document = document;
+    globalThis.document.body = root;
+    // Регрессия распила refs-mobile (2026-12): в _deleteRefAction осталась
+    // висячая ссылка _mobileScreen (модульная переменная refs-mobile.js) —
+    // ReferenceError вылетал ПОСЛЕ deleteRef (стор уже пуст), но ДО
+    // refreshActive, и плитка висела в сетке до смены папки/вкладки.
+    _ctx.POPUP_TYPE = { CONFIRM: 'confirm' };
+    _ctx.callGenericPopup = async () => 1; // «ОК» в подтверждении удаления
+
+    const { createRef } = await import('../src/refs-library.js');
+    const victim = await createRef({ name: 'Doomed', imagePath: '/d.png' });
+    await createRef({ name: 'Keeper', imagePath: '/k.png' });
+
+    const { render } = await import('../src/ui/tab-references.js');
+    const tabs = await import('../src/ui/tabs.js');
+    tabs.registerTab({ id: 'references', label: 'Референсы', render });
+    const el = makeTabEl(document, 600);
+    el.setAttribute('id', 'urisBody');
+    root.appendChild(el);
+    await tabs.setActiveTab('references');
+    await new Promise(resolve => setTimeout(resolve, 10));
+
+    try {
+        // _activeFolderFilter — модульное состояние: предыдущие тесты могут
+        // оставить фильтр папки. Явно возвращаем «Все карточки».
+        await [...el.querySelectorAll('.uris-folder-item')].find(item => item.dataset.folder === 'all').click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        let tiles = [...el.querySelectorAll('.uris-pool-tile')];
+        assert.ok(tiles.some(x => x.dataset.refId === victim.id), 'жертва в сетке до удаления');
+        // ПКМ по плитке → контекстное меню → «Удалить…»
+        tiles.find(x => x.dataset.refId === victim.id)
+            .dispatchEvent({ type: 'contextmenu', clientX: 5, clientY: 6, preventDefault: () => {} });
+        const overlay = document.body.children.find(n => n.querySelector?.('.uris-action-menu'));
+        assert.ok(overlay, 'меню открыто');
+        [...overlay.querySelectorAll('.uris-action-menu-item')]
+            .find(b => b.textContent.trim() === 'Удалить…').click();
+        await new Promise(resolve => setTimeout(resolve, 30));
+        tiles = [...el.querySelectorAll('.uris-pool-tile')];
+        assert.ok(!tiles.some(x => x.dataset.refId === victim.id),
+            'удалённый референс пропал из сетки сразу (refreshActive жив)');
+        assert.ok(tiles.some(x => x.querySelector('.uris-pool-tile-name')?.textContent === 'Keeper'),
+            'остальные плитки на месте');
+    } finally {
+        delete _ctx.callGenericPopup;
+        delete _ctx.POPUP_TYPE;
+        root.removeChild(el);
+    }
+});

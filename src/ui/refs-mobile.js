@@ -24,11 +24,18 @@ import {
 let _mobileScreen = 'folders';  // 'folders' | 'group' | 'grid' | 'card'
 let _mobileGroupId = null;      // открытая группа на экране 'group'
 
+/** Cross-breakpoint nav reset (the desktop resize handler calls it): the
+ * mobile stack owns this state, so re-entering it starts from the folder
+ * list instead of whatever screen the previous mobile session left. */
+export function resetMobileNav() {
+    _mobileScreen = 'folders';
+    _mobileGroupId = null;
+}
+
 /** Test-only: reset mobile navigation state. It is module-level and, by design
  * (refresh must not kick the user back to folders), survives render(). */
 export function __resetMobileNavForTests() {
-    _mobileScreen = 'folders';
-    _mobileGroupId = null;
+    resetMobileNav();
     refsView.mobileSearchQuery = '';
     refsView.folderSearchQuery = '';
 }

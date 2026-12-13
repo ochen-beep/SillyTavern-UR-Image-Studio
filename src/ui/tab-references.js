@@ -18,7 +18,7 @@ import { ingestReferenceImage } from '../references.js';
 import { refsView, REFS_MOBILE_BREAK, REFS_SEARCH_DEBOUNCE_MS, refsForActiveFilter, filterRefsBySearch, poolTileHtml, bindPoolGridDelegation, selectPoolTile } from './refs-view-shared.js';
 import { refEditorBodyHtml, bindEditorBody } from './ref-editor.js';
 import { renderSidebar, openFolderMenu } from './refs-sidebar.js';
-import { renderMobileAll, mobileFolderCollageHtml, __resetMobileNavForTests } from './refs-mobile.js';
+import { renderMobileAll, mobileFolderCollageHtml, __resetMobileNavForTests, resetMobileNav } from './refs-mobile.js';
 import { openBatchUploadDialog } from './ref-batch-upload.js';
 import { openCropDialog } from './crop-dialog.js';
 import { showSingleImage } from './lightbox.js';
@@ -133,8 +133,9 @@ function _setupResize(root) {
         const isMobile = _cw < REFS_MOBILE_BREAK;
         root.classList.toggle('uris-refs-mobile', isMobile);
         if (wasMobile !== isMobile) {
-            _mobileScreen = isMobile ? 'folders' : null;
-            _mobileGroupId = null;
+            // Mobile nav state lives in refs-mobile.js: crossing the
+            // breakpoint restarts the mobile stack from the folder list.
+            resetMobileNav();
             render(root);
         } else if (isMobile) {
             renderMobileAll(root);
@@ -351,7 +352,6 @@ async function _deleteRefAction(refId, root) {
     if (!await showConfirmModal('Удалить референс из пула?')) return;
     await deleteRef(refId);
     if (refsView.editingRefId === refId) refsView.editingRefId = null;
-    _mobileScreen = 'grid';
     refreshActive();
     void root;
 }
