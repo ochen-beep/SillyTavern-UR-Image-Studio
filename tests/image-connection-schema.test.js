@@ -309,6 +309,20 @@ test('preserves bounded catalog diagnostics and normalized capability metadata',
   assert.deepEqual(record.detected.modelMetadata[0].imageSizes, ['1024x1024']);
 });
 
+test('model metadata keeps the aspect-ratio manifest for manifest-first geometry', () => {
+  const record = normalizeConnectionRecord({
+    detected: {
+      apiShape: 'openai', auth: 'bearer', delivery: 'direct',
+      modelIds: ['gpt-image-2.5'],
+      modelMetadata: [{
+        modelId: 'gpt-image-2.5',
+        aspectRatios: ['1:1', '1:2', '2:1', '9:21', '21:9'],
+      }],
+    },
+  });
+  assert.deepEqual(record.detected.modelMetadata[0].aspectRatios, ['1:1', '1:2', '2:1', '9:21', '21:9']);
+});
+
 test('provides shared image connection settings defaults and namespaced key helpers', () => {
   assert.equal(IMAGE_CONNECTION_SETTINGS_KEY, 'imageConnections');
   assert.deepEqual(defaultImageConnectionSettings, {

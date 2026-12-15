@@ -330,3 +330,22 @@ test('timeoutFloorMsForFamily: gpt-image floors long runs, other families untouc
     assert.equal(timeoutFloorMsForFamily('grok-imagine'), 0);
     assert.equal(timeoutFloorMsForFamily('unknown'), 0);
 });
+
+test('detected model aspect-ratio manifest reaches route.capabilities', async () => {
+    const plan = resolveDispatchPlan({
+        endpoint: 'https://nano-gpt.com',
+        model: { id: 'openai/gpt-image-2.5/flare/text-to-image' },
+        detected: {
+            apiShape: 'openai', auth: 'bearer', delivery: 'direct',
+            modelIds: ['openai/gpt-image-2.5/flare/text-to-image'],
+            modelMetadata: [{
+                modelId: 'openai/gpt-image-2.5/flare/text-to-image',
+                supportedParameters: ['resolutions', 'aspect_ratio'],
+                imageSizes: ['1k', '2k', '4k'],
+                aspectRatios: ['1:1', '1:2', '2:1', '9:21', '21:9'],
+            }],
+        },
+    });
+    assert.ok(plan, 'dispatch plan resolves');
+    assert.deepEqual(plan.route.capabilities.aspectRatios, ['1:1', '1:2', '2:1', '9:21', '21:9']);
+});

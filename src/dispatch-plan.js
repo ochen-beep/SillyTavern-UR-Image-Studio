@@ -301,6 +301,7 @@ export function resolveDispatchPlan(connection, options = {}) {
                     edit: pollinationsRoute || naisteraRoute ? 'unsupported' : 'unknown',
                     ...(detectedModel?.supportedParameters?.length ? { supportedParameters: detectedModel.supportedParameters } : {}),
                     ...(detectedModel?.imageSizes?.length ? { imageSizes: detectedModel.imageSizes } : {}),
+                    ...(detectedModel?.aspectRatios?.length ? { aspectRatios: detectedModel.aspectRatios } : {}),
                     ...(detectedModel?.qualityValues?.length ? { qualityValues: detectedModel.qualityValues } : {}),
                     ...(chatCompletionsImageConfig ? { chatCompletionsImageConfig } : {}),
                     ...(pollinationsRoute || refsBlocked || effectiveMax === null ? {} : { maxReferences: effectiveMax }),

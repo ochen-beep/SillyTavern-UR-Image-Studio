@@ -27,8 +27,16 @@ function supportedParameters(item) {
 
 function parameterValues(item, key, fallback = []) {
     const raw = item.supported_parameters || item.supportedParameters;
-    const nested = safeObject(raw)[key];
-    return list(item[key] || item[key === 'resolutions' ? 'imageSizes' : 'qualityValues'] || nested);
+    const source = safeObject(raw);
+    // Request-field names arrive in both spellings (resolutions/resolution),
+    // values as flat arrays or typed {values:[…]} descriptors (NanoGpt live
+    // 2026-12, OpenRouter image catalog).
+    const singular = key.replace(/s$/, '');
+    const nested = source[key] ?? source[singular] ?? source[`${key}s`];
+    const values = Array.isArray(nested)
+        ? nested
+        : (safeObject(nested).values && Array.isArray(nested.values) ? nested.values : null);
+    return list(item[key] || item[key === 'resolutions' ? 'imageSizes' : 'qualityValues'] || values);
 }
 
 
@@ -115,6 +123,7 @@ function boundedEntry(item, { source = 'generic-models', provider = 'generic', f
         ...(maxReferences(input) !== null ? { maxReferences: maxReferences(input) } : {}),
         ...(supportedParameters(input).length ? { supportedParameters: supportedParameters(input) } : {}),
         ...(parameterValues(input, 'resolutions').length ? { imageSizes: parameterValues(input, 'resolutions').map(value => value.toLowerCase()) } : {}),
+        ...(parameterValues(input, 'aspect_ratio').length ? { aspectRatios: parameterValues(input, 'aspect_ratio') } : {}),
         ...(parameterValues(input, 'quality').length ? { qualityValues: parameterValues(input, 'quality').map(value => value.toLowerCase()) } : {}),
         source: text(source, 96),
         provider: text(provider, 64),
