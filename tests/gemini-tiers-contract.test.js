@@ -27,6 +27,8 @@ const CANONICAL_GEMINI_IMAGE_MODELS = [
     'nano-banana-pro',
     'gemini-nano-banana-2.1',
     'nano-banana-2.1',
+    'gemini-nano-banana-3',
+    'nano-banana-3',
 ];
 
 test('таблицы реф-лимитов и size-тиров Gemini знают одни и те же поколения', () => {
@@ -58,6 +60,12 @@ test('согласованная семантика поколений: lite —
     assert.deepEqual(supportedImageSizesFor(nb21), ['1K', '2K', '4K'], '2.1: без 512 — он эксклюзив 3.1-flash');
     assert.equal(maxReferencesFor(nb21), 14, '2.1: 10 объектов + 4 персонажа');
     assert.deepEqual(supportedImageSizesFor('nano-banana-2'), ['512', '1K', '2K', '4K']);
+    // 3 (2026-12, ai.google.dev/gemini-nano-banana-3 + живой манифест
+    // OpenRouter): 1K/2K/4K/8K; новое правило не затеняет 2.1 и 2.
+    const nb3 = 'gemini-nano-banana-3';
+    assert.deepEqual(supportedImageSizesFor(nb3), ['1K', '2K', '4K', '8K'], 'NB3: 8K — новый тир');
+    assert.equal(maxReferencesFor(nb3), 14, 'NB3: манифест input_references 0–14');
+    assert.deepEqual(supportedImageSizesFor('gemini-nano-banana-2.1'), ['1K', '2K', '4K']);
 });
 
 test('неизвестные модели не запираются ни одной таблицей (null = пермиссивно)', () => {

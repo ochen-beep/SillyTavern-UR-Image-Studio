@@ -102,8 +102,9 @@ export const LF_REFS_FOLDERS = 'uris_refs_folders';  // flat folder array
 export const LF_GENERATION_DRAFT_PREFIX = 'uris_generation_draft:'; // + chatId + msgId → message-scoped generation draft
 export const META_KEY = 'uris_binding';
 
-export const VALID_ASPECT_RATIOS = ['1:1','2:3','3:2','3:4','4:3','4:5','5:4','9:16','16:9','21:9'];
-export const VALID_IMAGE_SIZES = ['1K','2K','4K'];
+// 1:4/4:1/1:8/8:1 — NB 2.1+ (2026-10), 512 — NB 2 (3.1 Flash), 8K — NB3 (2026-12).
+export const VALID_ASPECT_RATIOS = ['1:1','2:3','3:2','3:4','4:3','4:5','5:4','9:16','16:9','21:9','1:4','4:1','1:8','8:1'];
+export const VALID_IMAGE_SIZES = ['512','1K','2K','4K','8K'];
 
 /**
  * @typedef {'base'|'instruction'} TemplateType

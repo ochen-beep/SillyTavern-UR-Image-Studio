@@ -20,7 +20,7 @@
  */
 
 /** Resolution tiers the Gemini image API accepts, in ascending cost order. */
-export const IMAGE_SIZE_TIERS = Object.freeze(['512', '1K', '2K', '4K']);
+export const IMAGE_SIZE_TIERS = Object.freeze(['512', '1K', '2K', '4K', '8K']);
 
 // Ordered: first match wins, so the more specific rules (lite, pro, alias with
 // a generation suffix) must precede the catch-all "bare nano-banana" rule —
@@ -28,6 +28,10 @@ export const IMAGE_SIZE_TIERS = Object.freeze(['512', '1K', '2K', '4K']);
 const GEMINI_IMAGE_SIZE_TABLE = [
     // Lite tier: 1K only, documented.
     [/flash[^/\s]*lite[^/\s]*image|image[^/\s]*lite/i, ['1K']],
+    // Nano Banana 3 (gemini-nano-banana-3, 2026-12): 1K/2K/4K/8K — первый
+    // тир 8K в семействе (ai.google.dev/gemini-nano-banana-3 + живой
+    // манифест OpenRouter). Правило стоит ВЫШЕ 2.x catch-all.
+    [/nano[-_. ]?banana[-_. ]?3/i, ['1K', '2K', '4K', '8K']],
     // 3.x pro: 1K/2K/4K.
     [/3[^/\s]*pro[^/\s]*image|nano[-_. ]?banana[-_. ]?pro/i, ['1K', '2K', '4K']],
     // Nano Banana 2.1 (gemini-nano-banana-2.1, relay alias nano-banana-2.1):

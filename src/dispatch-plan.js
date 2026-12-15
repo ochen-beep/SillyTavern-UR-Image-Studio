@@ -58,6 +58,8 @@ export function detectModelFamily(modelId) {
 // + 3 style refs; 2.5 Flash: 3). Matched against the model id inside the
 // gemini-image family.
 const GEMINI_IMAGE_REF_LIMITS = [
+    // NB3 (2026-12): манифест input_references 0–14 (живой каталог OpenRouter).
+    [/nano[-_. ]?banana[-_. ]?3/i, 14],
     [/3[._-]?1[^/]*flash|nano[-_. ]?banana[-_. ]?2/i, 14],
     [/3[^/]*pro|nano[-_. ]?banana[-_. ]?pro/i, 14],
     [/2[._-]?5|(?<![\w-])nano[-_. ]?banana(?![\w-])/i, 3],

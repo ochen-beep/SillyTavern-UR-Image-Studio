@@ -106,7 +106,8 @@ test('bridge: invalid params produce coded errors', () => {
     assertBridgeError(() => normalizeBridgeRequest({}), 'INVALID_PARAMS');
     assertBridgeError(() => normalizeBridgeRequest({ prompt: '   ' }), 'INVALID_PARAMS');
     assertBridgeError(() => normalizeBridgeRequest({ prompt: 'x', aspectRatio: '7:3' }), 'INVALID_PARAMS');
-    assertBridgeError(() => normalizeBridgeRequest({ prompt: 'x', imageSize: '8K' }), 'INVALID_PARAMS');
+    // '16K' вне словаря тиров (8K валиден с NB3, 2026-12)
+    assertBridgeError(() => normalizeBridgeRequest({ prompt: 'x', imageSize: '16K' }), 'INVALID_PARAMS');
     assertBridgeError(() => normalizeBridgeRequest({ prompt: 'x', quality: 'ultra' }), 'INVALID_PARAMS');
     assertBridgeError(() => normalizeBridgeRequest({ prompt: 'x', references: 'no' }), 'INVALID_PARAMS');
     assertBridgeError(() => normalizeBridgeRequest({ prompt: 'x', references: [{ dataUrl: 'javascript:alert(1)' }] }), 'INVALID_PARAMS');
