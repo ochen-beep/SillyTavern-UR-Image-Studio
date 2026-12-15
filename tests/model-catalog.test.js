@@ -67,3 +67,40 @@ test('legacy flat supported_parameters list keeps the old normalized shape', () 
     assert.deepEqual(entries[0].imageSizes, ['2048x2048']);
     assert.equal(entries[0].aspectRatios, undefined);
 });
+
+// Live OpenRouter /api/v1/images/models entry (bytes captured 2026-12-16
+// over VPN): top-level output_modalities is an ARRAY OF OBJECTS carrying
+// per-modality descriptors, the string lists live in architecture.
+const OPENROUTER_LIVE_ENTRY = {
+    id: 'google/gemini-nano-banana-3',
+    architecture: { input_modalities: ['image', 'text'], output_modalities: ['image', 'text'] },
+    // Union across endpoints — the vocabulary the wire clamps against.
+    supported_parameters: {
+        resolution: { type: 'enum', values: ['1K', '2K', '4K', '8K'] },
+        aspect_ratio: { type: 'enum', values: ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9'] },
+        background: { type: 'enum', values: ['auto', 'transparent', 'opaque'] },
+        n: { type: 'range', min: 1, max: 1 },
+    },
+    output_modalities: [{
+        type: 'image',
+        supported_parameters: {
+            resolution: { type: 'enum', values: ['1K', '2K', '4K', '8K'] },
+            aspect_ratio: { type: 'enum', values: ['1:1', '1:4', '1:8', '9:16', '16:9', '21:9'] },
+            quality: { type: 'enum', values: ['low', 'medium', 'high'] },
+            n: { type: 'integer', min: 1, max: 1 },
+        },
+        streaming: false,
+    }],
+};
+
+test('OpenRouter image catalog: per-modality objects count as image output, descriptors parse', () => {
+    const { entries } = normalizeModelCatalog(
+        { data: [OPENROUTER_LIVE_ENTRY] },
+        { source: 'openrouter-image-models', provider: 'openrouter', imageOnly: true },
+    );
+    assert.equal(entries.length, 1, 'imageOnly must not drop entries whose top-level modalities are objects');
+    assert.deepEqual(entries[0].outputModalities, ['image', 'text']);
+    assert.deepEqual(entries[0].imageSizes, ['1k', '2k', '4k', '8k']);
+    assert.deepEqual(entries[0].aspectRatios, ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9']);
+    assert.equal(entries[0].qualityValues, undefined);
+});

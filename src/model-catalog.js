@@ -58,8 +58,19 @@ function rawModelId(item) {
 
 function outputModalities(item) {
     const architecture = safeObject(item.architecture);
-    return list(item.output_modalities || item.outputModalities || architecture.output_modalities || architecture.outputModalities)
-        .map(value => value.toLowerCase());
+    // OpenRouter's image catalog (2026-12) lists per-modality OBJECTS at the
+    // top level ({type:'image', supported_parameters:{…}}) while plain
+    // strings live in architecture — merge every source's types, deduped.
+    const sources = [item.output_modalities, item.outputModalities, architecture.output_modalities, architecture.outputModalities]
+        .filter(Array.isArray)
+        .flat();
+    const types = [];
+    for (const value of sources) {
+        const type = typeof value === 'string' ? value : safeObject(value).type;
+        if (typeof type === 'string' && type && !types.includes(type)) types.push(type);
+        if (types.length >= MAX_LIST) break;
+    }
+    return types.map(value => value.toLowerCase());
 }
 
 function mediaKind(item) {
