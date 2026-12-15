@@ -6,14 +6,19 @@
  *   POST {base}/ai/run/{model}        base = origin + /client/v4/accounts/<id>
  *   GET  {base}/ai/models/search?task=Text-to-Image   (каталог, пробник)
  *
- * Формат ответа зависит от модели (факты живой проверки 2026-10-13):
- *   - FLUX-семейство (flux-1-schnell, flux-2-dev): JSON { result: { image: base64 } };
- *   - SDXL-семейство (sdxl-lightning, dreamshaper-8-lcm): бинарное тело.
- *     Content-Type при этом ВРЁТ (заявлен image/png, байты JPEG) — MIME
- *     определяется по магическим байтам, не по заголовку.
- *   - FLUX.2 klein принимает только multipart-вход; multipart в URIS идёт
- *     только напрямую, а api.cloudflare.com не отдаёт CORS-заголовков —
- *     из браузера такие модели недостижимы, поэтому отказ до платного POST.
+ * Формат ответа зависит от модели (живые пробы 2026-10-13 и 2026-12-16):
+ *   - flux-1-schnell: JSON { result: { image: base64 } };
+ *   - Leonardo (phoenix-1.0, lucid-origin): бинарное тело, честный
+ *     Content-Type image/jpeg — идёт бинарной веткой ниже;
+ *   - SDXL-семейство: бинарное тело с ВРУЩИМ Content-Type (заявлен
+ *     image/png, байты JPEG) — MIME по магическим байтам. С 2026-12-16
+ *     SDXL-моделей нет в /ai/models/search?task=Text-to-Image —
+ *     img2img-источники на CF исчезли.
+ *   - flux-2-dev и flux-2-klein-* принимают ТОЛЬКО multipart-вход (JSON →
+ *     HTTP 400 AiError 5006 "required properties at '/' are 'multipart'",
+ *     проверено на обе даты); multipart в URIS идёт только напрямую, а
+ *     api.cloudflare.com не отдаёт CORS-заголовков — из браузера такие
+ *     модели недостижимы, поэтому отказ до платного POST.
  *
  * Референсы: только SDXL-семейство, один референс, image_b64 (img2img).
  * Дополнительные параметры (steps/seed/guidance/negative_prompt) — через
