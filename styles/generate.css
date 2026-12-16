@@ -499,3 +499,36 @@
     background: var(--uris-surface-card); border: 1px solid var(--uris-border-soft);
     padding: 2px 8px; border-radius: var(--uris-radius-pill); white-space: nowrap;
 }
+
+/* ── Visual aspect picker (Стороны) ── */
+.uris-aspect-param { position: relative; }
+.uris-aspect-trigger {
+    display: inline-flex; align-items: center; gap: 7px;
+    min-width: 72px; padding: 3px 8px; font-size: var(--uris-font-sm);
+    background: var(--uris-surface-btn); border: 1px solid var(--uris-border-soft);
+    border-radius: var(--uris-radius-card); color: inherit; cursor: pointer;
+}
+.uris-aspect-trigger:hover { border-color: var(--uris-accent-line); }
+.uris-aspect-shape {
+    display: inline-block; flex: none;
+    border: 1.5px solid var(--uris-text-mut); border-radius: 3px;
+}
+.uris-aspect-trigger .uris-aspect-shape,
+.uris-aspect-tile-active .uris-aspect-shape { border-color: var(--uris-accent); }
+.uris-aspect-picker {
+    position: absolute; top: calc(100% + 4px); left: 0; z-index: 20;
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+    width: 340px; max-width: min(340px, calc(100vw - 32px));
+    padding: 8px; border-radius: var(--uris-radius-card);
+    background: var(--uris-surface-card); border: 1px solid var(--uris-border-soft);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.uris-aspect-tile {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    min-height: 56px; padding: 6px 4px;
+    background: var(--uris-surface-btn); border: 1px solid var(--uris-border-soft);
+    border-radius: var(--uris-radius-card); color: inherit; cursor: pointer;
+}
+.uris-aspect-tile:hover { border-color: var(--uris-accent-line); background: var(--uris-accent-soft); }
+.uris-aspect-tile-active { background: var(--uris-accent-soft); border-color: var(--uris-accent-line); }
+.uris-aspect-tile-label { font-size: var(--uris-font-sm); color: var(--uris-text-strong); }

@@ -17,6 +17,8 @@ globalThis.fetch = fileServer.fetch;
 
 // DOM stubs required before importing modules that use document at runtime.
 globalThis.document = {
+    addEventListener: () => {},
+    removeEventListener: () => {},
     createElement: () => ({
         getContext: () => ({ drawImage: () => {} }),
         toDataURL: (type, _q) => `data:${type || 'image/png'};base64,compressed`,
@@ -187,16 +189,18 @@ test('Generate rows per UI revision #14: Стороны+Модель, Шабло
         templates: [],
         messageText,
     }));
-    // Строка 1: Стороны + Модель в одном uris-gen-params
-    const row1 = markup.match(/<div class="uris-gen-params">[\s\S]*?<\/div>/)?.[0] || '';
+    // Строка 1: Стороны + Модель в одном uris-gen-params (пикер «Стороны» —
+    // легитимно вложенный div, поэтому строки режутся по началу следующей).
+    const rowChunks = markup.split(/(?=<div class="uris-gen-params">)/)
+        .filter(chunk => chunk.startsWith('<div class="uris-gen-params">'));
+    const row1 = rowChunks[0] || '';
     assert.match(row1, /id="urisAspect"/);
     assert.match(row1, /id="urisModel"/);
     assert.doesNotMatch(row1, /id="urisImgSize"/);
     // Строка 2: только Шаблон
-    const rows = markup.match(/<div class="uris-gen-params">[\s\S]*?<\/div>/g) || [];
-    assert.ok(rows[1], 'вторая строка есть');
-    assert.match(rows[1], /id="urisTemplate"/);
-    assert.doesNotMatch(rows[1], /id="urisAspect"|id="urisImgSize"|id="urisAutomationMode"/);
+    assert.ok(rowChunks[1], 'вторая строка есть');
+    assert.match(rowChunks[1], /id="urisTemplate"/);
+    assert.doesNotMatch(rowChunks[1], /id="urisAspect"|id="urisImgSize"|id="urisAutomationMode"/);
     // Остальное — под details «Дополнительно» (аккордеон с персистентным id)
     assert.match(markup, /<details[^>]*id="urisGenParamsAcc"[^>]*>/);
     assert.match(markup, /<summary>Дополнительно<\/summary>/);
@@ -1361,6 +1365,60 @@ test('aspectOptionsFor filters by family and manifest, square-first pair order',
     assert.doesNotMatch(aspectOptionsFor('bytedance/seedream-v5.0-flash', '1:1'), /value="21:9"/);
     assert.match(aspectOptionsFor('bytedance/seedream-v5.5', '1:1'), /value="21:9"/);
     assert.doesNotMatch(aspectOptionsFor('flux-kontext', '1:1'), /value="4:5"/);
+});
+
+test('generate markup renders the visual aspect picker for the model set', () => {
+    const draft = { prompt: 'a cat', aspectRatio: '16:9', imageSize: '2K', quality: 'auto', templateId: null, messageHash: 'h' };
+    const markup = renderGenerateMarkup(buildGenerateViewModel({
+        draft, snapshot: null, automationMode: 'manual', templates: [], messageText: 'a cat',
+    }));
+    // Trigger button + state-owning select (hidden) + the popover grid
+    assert.match(markup, /id="urisAspectBtn"/);
+    assert.match(markup, /id="urisAspect" hidden/);
+    assert.match(markup, /id="urisAspectPicker" hidden/);
+    // Tiles for the per-model set (no model → core ten): 16:9 selected.
+    assert.match(markup, /uris-aspect-tile-active" data-value="16:9"/);
+    assert.doesNotMatch(markup, /data-value="1:8"/, 'ultra stays out of the default set');
+    assert.equal((markup.match(/class="uris-aspect-tile[ "]/g) || []).length, 10);
+    // Mini shape previews scale with the ratio (16:9 → 46×26).
+    assert.match(markup, /data-value="16:9"[\s\S]{0,140}style="width:46px;height:26px"/);
+});
+
+test('bindGenerate: the aspect picker toggles and tiles drive the hidden select', () => {
+    const els = new Map();
+    const makeEl = sel => {
+        const el = {
+            sel, value: '', hidden: true, listeners: {}, dataset: {}, style: {},
+            classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+            setAttribute() {}, getAttribute: () => null,
+            contains: () => false,
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            addEventListener(type, fn) { this.listeners[type] = fn; },
+            dispatchEvent(ev) { this.listeners[ev?.type]?.(ev); },
+            getBoundingClientRect: () => ({ x: 0, y: 0, width: 10, height: 10, bottom: 10, left: 0, right: 10, top: 0 }),
+        };
+        els.set(sel, el);
+        return el;
+    };
+    const root = { querySelector: sel => { if (!els.has(sel)) makeEl(sel); return els.get(sel); } };
+    tabGenerate.bindGenerate(root);
+
+    const btn = els.get('#urisAspectBtn');
+    const picker = els.get('#urisAspectPicker');
+    const select = els.get('#urisAspect');
+    assert.ok(btn && picker && select, 'picker controls bound');
+
+    btn.listeners.click();
+    assert.equal(picker.hidden, false, 'button opens the picker');
+
+    const tile = { dataset: { value: '4:5' } };
+    let changed = 0;
+    select.addEventListener('change', () => { changed += 1; });
+    picker.listeners.click({ target: { closest: s => (s === '.uris-aspect-tile' ? tile : null) } });
+    assert.equal(select.value, '4:5', 'tile pick writes the select');
+    assert.equal(changed, 1, 'change event persists via the existing handler');
+    assert.equal(picker.hidden, true, 'picker closes after the pick');
 });
 
 test('sizeOptionsFor follows the per-generation tiers and the manifest', async () => {

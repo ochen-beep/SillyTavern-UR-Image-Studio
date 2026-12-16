@@ -5,7 +5,7 @@
  * submission flow live in tab-generate.js, which re-exports everything from
  * here so consumers keep importing from the tab module.
  */
-import { state, escapeHtml, VALID_ASPECT_RATIOS, VALID_IMAGE_SIZES } from '../core.js';
+import { state, escapeHtml, VALID_IMAGE_SIZES } from '../core.js';
 import { POST_FILTER, getFilter } from '../post-navigator.js';
 import { hashMessage, normalizeTemplateSelection, resolveDraftTemplateId } from '../generation-drafts.js';
 import { STUDIO_CHAT_ID } from '../studio-scope.js';
@@ -182,8 +182,7 @@ export function renderGenerateMarkup(vm) {
             </div>
 
             <div class="uris-gen-params">
-                <span class="uris-param"><span class="uris-param-label">Стороны</span>
-                    <select class="text_pole" id="urisAspect">${vm.aspectOptions || aspectOptionsFor('', draft.aspectRatio)}</select></span>
+                ${vm.aspectParam || aspectParamMarkup('', draft.aspectRatio, null)}
                 <span class="uris-param"><span class="uris-param-label">Модель</span>${renderModelSelectMarkup(vm.modelChoices)}</span>
             </div>
             <div class="uris-gen-params">
@@ -301,6 +300,43 @@ export function aspectOptionsFor(modelId, current = '', manifestRatios = null) {
     const fallback = values.includes('1:1') ? '1:1' : values[0];
     const known = values.includes(current) ? current : fallback;
     return values.map(value => `<option value="${value}"${value === known ? ' selected' : ''}>${value}</option>`).join('');
+}
+
+// Preview box for the ratio mini-shape (the visual picker tiles + trigger).
+const ASPECT_PREVIEW_MAX_W = 46;
+const ASPECT_PREVIEW_MAX_H = 30;
+
+/** Inline w/h style for the ratio mini-shape, scaled into the preview box. */
+export function aspectShapeStyleFor(value) {
+    const [w, h] = String(value || '').split(':').map(Number);
+    const ratio = Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0 ? w / h : 1;
+    const width = Math.max(4, Math.round(Math.min(ASPECT_PREVIEW_MAX_W, ASPECT_PREVIEW_MAX_H * ratio)));
+    return `width:${width}px;height:${Math.max(4, Math.round(width / ratio))}px`;
+}
+
+/**
+ * The whole «Стороны» control: trigger button (shows the effective ratio with
+ * a mini shape), the hidden state-owning select (#urisAspect — readGenerationParams
+ * and the change-persistence plumbing stay untouched) and the popover tile
+ * grid. Tiles mirror the hidden select's per-model set in canonical order.
+ * @param {string} modelId
+ * @param {string} [current]
+ * @param {string[]|null} [manifestRatios]
+ * @returns {string} html
+ */
+export function aspectParamMarkup(modelId, current = '', manifestRatios = null) {
+    const values = supportedAspectRatiosFor(modelId, manifestRatios);
+    const fallback = values.includes('1:1') ? '1:1' : values[0];
+    const known = values.includes(current) ? current : fallback;
+    const tiles = values.map(value =>
+        `<button type="button" class="uris-aspect-tile${value === known ? ' uris-aspect-tile-active' : ''}" data-value="${value}" role="option" aria-selected="${value === known}">`
+        + `<span class="uris-aspect-shape" style="${aspectShapeStyleFor(value)}"></span>`
+        + `<span class="uris-aspect-tile-label">${value}</span></button>`).join('');
+    return `<span class="uris-param uris-aspect-param"><span class="uris-param-label">Стороны</span>`
+        + `<button type="button" class="uris-aspect-trigger" id="urisAspectBtn" aria-haspopup="listbox" aria-expanded="false" title="Соотношение сторон">`
+        + `<span class="uris-aspect-shape" style="${aspectShapeStyleFor(known)}"></span><span>${known}</span></button>`
+        + `<select class="text_pole" id="urisAspect" hidden>${aspectOptionsFor(modelId, current, manifestRatios)}</select>`
+        + `<div class="uris-aspect-picker" id="urisAspectPicker" hidden role="listbox" aria-label="Соотношение сторон">${tiles}</div></span>`;
 }
 
 /**

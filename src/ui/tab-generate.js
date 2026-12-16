@@ -33,6 +33,8 @@ import {
     renderEmptyStateMarkup,
     qualityOptionsFor,
     aspectOptionsFor,
+    aspectParamMarkup,
+    aspectShapeStyleFor,
     sizeOptionsFor,
     composeEffectiveParams,
     composeInsertedPrompt,
@@ -279,7 +281,7 @@ export async function render(root) {
         ...vm,
         modelChoices,
         qualityOptions: qualityOptionsFor(modelChoices?.current || '', effectiveDraft.quality),
-        aspectOptions: aspectOptionsFor(modelChoices?.current || '', effectiveDraft.aspectRatio, modelChoices?.manifestAspectRatios || null),
+        aspectParam: aspectParamMarkup(modelChoices?.current || '', effectiveDraft.aspectRatio, modelChoices?.manifestAspectRatios || null),
         sizeOptions: sizeOptionsFor(modelChoices?.current || '', effectiveDraft.imageSize, modelChoices?.manifestImageSizes ?? null),
         isStudio: studio,
     });
@@ -594,6 +596,54 @@ export function bindGenerate(root) {
             } catch (e) {
                 reportFailure({ scope: URIS_SCOPES.params, message: `Не удалось сохранить ${key}: ${e?.message || e}`, toast: true, toastText: `Не удалось сохранить параметр: ${e?.message || e}` });
             }
+        });
+    }
+
+    // Visual aspect picker: the hidden #urisAspect select stays the state
+    // owner (readGenerationParams and the change persistence above are
+    // untouched); tiles drive it, the trigger mirrors the pick.
+    const aspectBtn = root.querySelector('#urisAspectBtn');
+    const aspectSelect = root.querySelector('#urisAspect');
+    const aspectPicker = root.querySelector('#urisAspectPicker');
+    if (aspectBtn && aspectSelect && aspectPicker) {
+        const syncAspectTrigger = () => {
+            const current = aspectSelect.value;
+            for (const tile of aspectPicker.querySelectorAll('.uris-aspect-tile')) {
+                tile.classList.toggle('uris-aspect-tile-active', tile.dataset.value === current);
+                tile.setAttribute('aria-selected', String(tile.dataset.value === current));
+            }
+            const label = aspectBtn.querySelector('span:last-child');
+            if (label) label.textContent = current;
+            const shape = aspectBtn.querySelector('.uris-aspect-shape');
+            if (shape) shape.style.cssText = aspectShapeStyleFor(current);
+        };
+        const closeAspectPicker = () => {
+            aspectPicker.hidden = true;
+            aspectBtn.setAttribute('aria-expanded', 'false');
+            document.removeEventListener('pointerdown', onAspectOutside, true);
+            document.removeEventListener('keydown', onAspectKey, true);
+        };
+        const onAspectOutside = e => {
+            if (!aspectPicker.contains(e.target) && !aspectBtn.contains(e.target)) closeAspectPicker();
+        };
+        const onAspectKey = e => { if (e.key === 'Escape') closeAspectPicker(); };
+        aspectBtn.addEventListener('click', () => {
+            if (aspectPicker.hidden) {
+                aspectPicker.hidden = false;
+                aspectBtn.setAttribute('aria-expanded', 'true');
+                document.addEventListener('pointerdown', onAspectOutside, true);
+                document.addEventListener('keydown', onAspectKey, true);
+            } else closeAspectPicker();
+        });
+        aspectPicker.addEventListener('click', e => {
+            const tile = e.target?.closest?.('.uris-aspect-tile');
+            if (!tile) return;
+            if (aspectSelect.value !== tile.dataset.value) {
+                aspectSelect.value = tile.dataset.value;
+                aspectSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            syncAspectTrigger();
+            closeAspectPicker();
         });
     }
 
