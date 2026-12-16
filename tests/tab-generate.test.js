@@ -1367,7 +1367,7 @@ test('aspectOptionsFor filters by family and manifest, square-first pair order',
     assert.doesNotMatch(aspectOptionsFor('flux-kontext', '1:1'), /value="4:5"/);
 });
 
-test('generate markup renders the visual aspect picker for the model set', () => {
+test('generate markup renders the visual aspect picker for the model set', async () => {
     const draft = { prompt: 'a cat', aspectRatio: '16:9', imageSize: '2K', quality: 'auto', templateId: null, messageHash: 'h' };
     const markup = renderGenerateMarkup(buildGenerateViewModel({
         draft, snapshot: null, automationMode: 'manual', templates: [], messageText: 'a cat',
@@ -1382,6 +1382,10 @@ test('generate markup renders the visual aspect picker for the model set', () =>
     assert.equal((markup.match(/class="uris-aspect-tile[ "]/g) || []).length, 10);
     // Mini shape previews scale with the ratio (16:9 → 46×26).
     assert.match(markup, /data-value="16:9"[\s\S]{0,140}style="width:46px;height:26px"/);
+    // Regression: the author display:grid rule defeats the UA [hidden] rule,
+    // so the sheet MUST carry the [hidden] guard or the picker renders open.
+    const css = await readFile(new URL('../styles/generate.css', import.meta.url), 'utf8');
+    assert.match(css, /\.uris-aspect-picker\[hidden\]\s*\{\s*display:\s*none/);
 });
 
 test('bindGenerate: the aspect picker toggles and tiles drive the hidden select', () => {

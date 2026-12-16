@@ -526,6 +526,9 @@
     background: var(--uris-surface-card); border: 1px solid var(--uris-border-soft);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
+/* Author display:grid defeats the UA [hidden] rule (author origin wins the
+   cascade) — without this guard the picker renders permanently open. */
+.uris-aspect-picker[hidden] { display: none; }
 .uris-aspect-tile {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
     min-height: 56px; padding: 6px 4px;
