@@ -10,7 +10,7 @@ import { POST_FILTER, getFilter } from '../post-navigator.js';
 import { hashMessage, normalizeTemplateSelection, resolveDraftTemplateId } from '../generation-drafts.js';
 import { STUDIO_CHAT_ID } from '../studio-scope.js';
 import { detectModelFamily, VALID_PARAMS } from '../dispatch-plan.js';
-import { supportedAspectRatiosFor } from '../image-model-capabilities.js';
+import { supportedAspectRatiosFor, supportedImageSizesFor } from '../image-model-capabilities.js';
 import { renderAmbiguitiesMarkup } from './tab-generate-refs.js';
 
 // ── Prompt-first pure view helpers ──
@@ -194,7 +194,7 @@ export function renderGenerateMarkup(vm) {
                 <summary>Дополнительно</summary>
                 <div class="uris-gen-params">
                     <span class="uris-param"><span class="uris-param-label">Размер</span>
-                        <select class="text_pole" id="urisImgSize">${VALID_IMAGE_SIZES.map(s => `<option ${s === draft.imageSize ? 'selected' : ''}>${s}</option>`).join('')}</select></span>
+                        ${vm.sizeOptions || sizeOptionsFor('', draft.imageSize)}</span>
                     <span class="uris-param"><span class="uris-param-label">Quality</span>
                         <select class="text_pole" id="urisQuality">${vm.qualityOptions || qualityOptionsFor('', draft.quality)}</select></span>
                 </div>
@@ -296,8 +296,44 @@ export function qualityOptionsFor(modelId, current = '') {
  */
 export function aspectOptionsFor(modelId, current = '', manifestRatios = null) {
     const values = supportedAspectRatiosFor(modelId, manifestRatios) || VALID_ASPECT_RATIOS;
-    const known = values.includes(current) ? current : values[0];
+    // The neutral snap target is the square, not whatever happens to lead the
+    // ascending list (9:16 would otherwise catch every unsupported value).
+    const fallback = values.includes('1:1') ? '1:1' : values[0];
+    const known = values.includes(current) ? current : fallback;
     return values.map(value => `<option value="${value}"${value === known ? ' selected' : ''}>${value}</option>`).join('');
+}
+
+/**
+ * Size-tier («Размер») select for the selected model: manifest enum first
+ * (lowercase manifest values match the URIS scale case-insensitively; values
+ * outside it — 1.5k — simply drop from the offer), then the per-generation
+ * family table, permissive for unknown models. An empty list means the model
+ * has no size parameter at all — the select renders disabled and the saved
+ * draft tier stays authoritative for the adapter's own drop-with-warning.
+ * @param {string} modelId
+ * @param {string} [current]
+ * @param {string[]|null} [manifestSizes] the selected model's manifest tiers
+ */
+export function sizeOptionsFor(modelId, current = '', manifestSizes = null) {
+    const disabledMarkup = () =>
+        `<select class="text_pole" id="urisImgSize" disabled title="У этой модели нет параметра размера"><option value="">—</option></select>`;
+    const renderTiers = values => {
+        const known = values.includes(current) ? current : values[0];
+        return `<select class="text_pole" id="urisImgSize">${values.map(value => `<option value="${value}"${value === known ? ' selected' : ''}>${value}</option>`).join('')}</select>`;
+    };
+    if (Array.isArray(manifestSizes)) {
+        if (!manifestSizes.length) return disabledMarkup();
+        const lower = manifestSizes.map(value => String(value).toLowerCase());
+        const filtered = VALID_IMAGE_SIZES.filter(value => lower.includes(value.toLowerCase()));
+        if (filtered.length) return renderTiers(filtered);
+        // The manifest speaks tiers outside the URIS scale — permissive.
+    }
+    const tiers = supportedImageSizesFor(modelId);
+    if (Array.isArray(tiers)) {
+        if (!tiers.length) return disabledMarkup();
+        return renderTiers(VALID_IMAGE_SIZES.filter(value => tiers.includes(value)));
+    }
+    return renderTiers(VALID_IMAGE_SIZES);
 }
 
 /**

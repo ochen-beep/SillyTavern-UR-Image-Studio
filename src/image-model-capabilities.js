@@ -130,7 +130,11 @@ export function supportedAspectRatiosFor(modelId, manifestRatios = null) {
     const model = String(modelId || '');
     if (!model) return null;
     for (const [pattern, set] of ASPECT_RATIO_TABLE) {
-        if (pattern.test(model)) return [...set];
+        if (pattern.test(model)) {
+            // Membership lives in the table, ORDER lives in the core vocabulary:
+            // every source renders the dropdown in one canonical sequence.
+            return VALID_ASPECT_RATIOS.filter(value => set.includes(value));
+        }
     }
     return null;
 }

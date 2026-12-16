@@ -103,7 +103,10 @@ export const LF_GENERATION_DRAFT_PREFIX = 'uris_generation_draft:'; // + chatId 
 export const META_KEY = 'uris_binding';
 
 // 1:4/4:1/1:8/8:1 — NB 2.1+ (2026-10), 512 — NB 2 (3.1 Flash), 8K — NB3 (2026-12).
-export const VALID_ASPECT_RATIOS = ['1:1','2:3','3:2','3:4','4:3','4:5','5:4','9:16','16:9','21:9','1:4','4:1','1:8','8:1'];
+// Ordered ascending by ratio (tallest portrait → widest landscape): the UI
+// dropdowns render this order verbatim, so the extremes lead and close the
+// list instead of hanging off the end as a bolted-on block.
+export const VALID_ASPECT_RATIOS = ['1:8','1:4','9:16','2:3','3:4','4:5','1:1','5:4','4:3','3:2','16:9','21:9','4:1','8:1'];
 export const VALID_IMAGE_SIZES = ['512','1K','2K','4K','8K'];
 
 /**

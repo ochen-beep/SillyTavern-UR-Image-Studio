@@ -419,7 +419,7 @@ test('renderGenerateMarkup renders aspect/size/quality selectors with selected v
     }));
     assert.match(markup, /<select[^>]*id="urisAspect"/);
     assert.match(markup, /<option value="16:9" selected>16:9<\/option>/);
-    assert.match(markup, /<option selected>4K<\/option>/);
+    assert.match(markup, /<option value="4K" selected>4K<\/option>/);
     assert.match(markup, /<option value="medium" selected>medium<\/option>/);
 });
 
@@ -1312,14 +1312,22 @@ test('qualityOptionsFor follows the model family and marks the current value', a
     assert.match(qualityOptionsFor('', 'high'), /<option value="high" selected>/, 'no model keeps the generic scale');
 });
 
-test('aspectOptionsFor filters by family and manifest, preserving canonical order', async () => {
+test('aspectOptionsFor filters by family and manifest, ascending ratio order', async () => {
     const { aspectOptionsFor } = await import('../src/ui/tab-generate.js');
     // Family table: gpt-image lives inside 1:3..3:1 — the ultra extremes drop.
     const gpt = aspectOptionsFor('gpt-image-2.6-flare', '16:9');
     assert.match(gpt, /<option value="16:9" selected>16:9<\/option>/);
     assert.doesNotMatch(gpt, /value="1:4"|value="4:1"|value="1:8"|value="8:1"/);
-    assert.ok(gpt.indexOf('value="16:9"') < gpt.indexOf('value="21:9"'), 'canonical order kept');
-    // Banana 2.1/3 are the only ultra carriers (vendor docs + live manifests).
+    // Ascending by ratio: portrait extremes first, landscape extremes last.
+    assert.ok(gpt.indexOf('value="1:1"') < gpt.indexOf('value="5:4"')
+        && gpt.indexOf('value="5:4"') < gpt.indexOf('value="16:9"')
+        && gpt.indexOf('value="16:9"') < gpt.indexOf('value="21:9"'), 'ascending order kept');
+    // Banana 2.1/3 are the only ultra carriers (vendor docs + live manifests),
+    // and their extremes lead the list instead of a bolted-on tail block.
+    const banana = aspectOptionsFor('nano-banana-3', '16:9');
+    assert.match(banana, /value="16:9" selected>16:9<\/option>/);
+    assert.ok(banana.startsWith('<option value="1:8"'), '1:8 opens the list');
+    assert.ok(banana.indexOf('value="8:1"') > banana.indexOf('value="21:9"'), '8:1 closes the list');
     assert.match(aspectOptionsFor('nano-banana-3', '1:8'), /value="1:8" selected>1:8<\/option>/);
     assert.match(aspectOptionsFor('gemini-nano-banana-2.1', '1:1'), /value="1:8"/);
     assert.match(aspectOptionsFor('gemini-3.1-flash-image', '1:1'), /value="1:8"/);
@@ -1339,6 +1347,25 @@ test('aspectOptionsFor filters by family and manifest, preserving canonical orde
     assert.doesNotMatch(aspectOptionsFor('bytedance/seedream-v5.0-flash', '1:1'), /value="21:9"/);
     assert.match(aspectOptionsFor('bytedance/seedream-v5.5', '1:1'), /value="21:9"/);
     assert.doesNotMatch(aspectOptionsFor('flux-kontext', '1:1'), /value="4:5"/);
+});
+
+test('sizeOptionsFor follows the per-generation tiers and the manifest', async () => {
+    const { sizeOptionsFor } = await import('../src/ui/tab-generate.js');
+    // Gemini per-generation table (image-model-capabilities).
+    assert.match(sizeOptionsFor('gemini-3.1-flash-lite-image', '1K'), /<option value="1K" selected>1K<\/option>/);
+    assert.doesNotMatch(sizeOptionsFor('gemini-3.1-flash-lite-image', '1K'), /value="2K"/);
+    assert.match(sizeOptionsFor('gemini-nano-banana-3', '2K'), /value="8K"/);
+    // Unknown model: the full scale stays selectable.
+    assert.match(sizeOptionsFor('gpt-image-2.6-flare', '2K'), /value="8K"/);
+    // Manifest subset narrows (seedream 5.5 declares 1k/1.5k/2k; 1.5k is
+    // outside the URIS scale and drops out).
+    const manifest = sizeOptionsFor('bytedance/seedream-v5.5', '2K', ['1k', '1.5k', '2k']);
+    assert.match(manifest, /value="2K" selected/);
+    assert.equal((manifest.match(/<option /g) || []).length, 2);
+    // A model with no size parameter at all renders the select disabled.
+    const none = sizeOptionsFor('gemini-2.5-flash-image', '1K', []);
+    assert.match(none, /disabled/);
+    assert.doesNotMatch(none, /value="2K"/);
 });
 
 test('renderModelSelectMarkup covers no-connection, empty-list, manual and list cases', async () => {

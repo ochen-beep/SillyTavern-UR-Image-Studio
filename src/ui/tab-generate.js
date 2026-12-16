@@ -33,6 +33,7 @@ import {
     renderEmptyStateMarkup,
     qualityOptionsFor,
     aspectOptionsFor,
+    sizeOptionsFor,
     composeEffectiveParams,
     composeInsertedPrompt,
 } from './tab-generate-markup.js';
@@ -61,6 +62,7 @@ export {
     renderEmptyStateMarkup,
     qualityOptionsFor,
     aspectOptionsFor,
+    sizeOptionsFor,
     renderModelSelectMarkup,
     composeEffectiveParams,
     composeInsertedPrompt,
@@ -114,9 +116,11 @@ export async function resolveModelChoices(loadConnection = getConnection) {
         ? (state.settings.globalGenerationDefaults?.modelId || '') : '') || conn?.model?.id || '';
     const currentClassification = current ? classifyModelCapability(current, metadata.find(item => item?.modelId === current) || {}) : null;
     const manual = !current || (ids.length > 0 && !ids.includes(current));
-    // The selected model's manifest aspect enum (route.capabilities source) —
-    // narrows the Стороны dropdown before the family table is consulted.
-    const manifestAspectRatios = metadata.find(item => item?.modelId === current)?.aspectRatios || null;
+    // The selected model's manifest enums (route.capabilities sources) —
+    // narrow the Стороны/Размер dropdowns before the family tables.
+    const manifestModel = metadata.find(item => item?.modelId === current) || null;
+    const manifestAspectRatios = manifestModel?.aspectRatios || null;
+    const manifestImageSizes = manifestModel?.imageSizes ?? null;
     return {
         connId,
         connName: conn?.name || connId,
@@ -127,6 +131,7 @@ export async function resolveModelChoices(loadConnection = getConnection) {
         classifications: visible.classifications,
         currentClassification,
         manifestAspectRatios,
+        manifestImageSizes,
     };
 }
 
@@ -275,6 +280,7 @@ export async function render(root) {
         modelChoices,
         qualityOptions: qualityOptionsFor(modelChoices?.current || '', effectiveDraft.quality),
         aspectOptions: aspectOptionsFor(modelChoices?.current || '', effectiveDraft.aspectRatio, modelChoices?.manifestAspectRatios || null),
+        sizeOptions: sizeOptionsFor(modelChoices?.current || '', effectiveDraft.imageSize, modelChoices?.manifestImageSizes ?? null),
         isStudio: studio,
     });
     bindGenerate(root);
