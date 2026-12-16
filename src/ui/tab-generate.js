@@ -629,6 +629,14 @@ export function bindGenerate(root) {
         const onAspectKey = e => { if (e.key === 'Escape') closeAspectPicker(); };
         aspectBtn.addEventListener('click', () => {
             if (aspectPicker.hidden) {
+                // Anchor directly under the trigger, not under the whole row:
+                // a wrapped row (Модель on the next line) must stay COVERED by
+                // the grid, not peek through a gap between trigger and picker.
+                const row = aspectPicker.offsetParent || aspectBtn.offsetParent;
+                if (row) {
+                    const top = aspectBtn.getBoundingClientRect().bottom - row.getBoundingClientRect().top + 6;
+                    aspectPicker.style.top = `${Math.max(0, Math.round(top))}px`;
+                }
                 aspectPicker.hidden = false;
                 aspectBtn.setAttribute('aria-expanded', 'true');
                 document.addEventListener('pointerdown', onAspectOutside, true);
