@@ -1,5 +1,5 @@
 // @ts-check
-import { trace } from '../core.js';
+import { trace, VALID_ASPECT_RATIOS } from '../core.js';
 import { summarizeReference } from '../references.js';
 import { imageResultFromValue, providerError, readJsonResponse, authProfileFor, referencesFor, requireInvocation, assertEncodedReferenceCount, diagnosticRequestOptions, mergeWhitelistedExtraBody, ASPECT_SIZES } from './image-base.js';
 import { resolveEndpoint } from '../endpoint-utils.js';
@@ -64,6 +64,30 @@ function isDalleModel(route) {
   return /dall[-_. ]?e/i.test(String(route?.modelId || ''));
 }
 
+// gpt-image-2 and newer accept arbitrary WIDTHxHEIGHT strings (multiples of
+// 16, aspect 1:3..3:1, up to 3840x2160) — a range the fixed 3-slot taxonomy
+// cannot express. When no manifest narrows the geometry further, compute the
+// exact canvas for the requested aspect: live probes 2026-12-16 returned
+// pixel-exact canvases for 864x1536 / 1536x864 / 1152x1536 / 1536x1152 /
+// 1536x656 / 1536x1536 on elysium (2.6-flare) and ddtnew (gpt-image-2);
+// 4:5/5:4 came back resampled but ratio-true. Aspects beyond 1:3..3:1 stay on
+// the static slot — upstream clamps those extremes into shapeless buckets.
+const ARBITRARY_IMAGE_MODEL = /(^|\/)gpt-image-[2-9]/i;
+// Ultra aspects sit outside 1:3..3:1 — the static portrait/landscape slot
+// beats sending nothing (the shared ASPECT_SIZES has no keys for them).
+const ULTRA_STATIC_SLOT = { '1:4': '1024x1536', '1:8': '1024x1536', '4:1': '1536x1024', '8:1': '1536x1024' };
+function exactWxHSize(aspect) {
+  const match = /^(\d{1,4}):(\d{1,4})$/.exec(String(aspect || '').trim());
+  if (!match) return null;
+  const ratio = Number(match[1]) / Number(match[2]);
+  if (!Number.isFinite(ratio) || ratio <= 0 || ratio > 3 || ratio < 1 / 3) return null;
+  if (ratio === 1) return '1024x1024';
+  const quantize = value => Math.round(value / 16) * 16;
+  const width = ratio > 1 ? 1536 : quantize(1536 * ratio);
+  const height = ratio > 1 ? quantize(1536 / ratio) : 1536;
+  return `${width}x${height}`;
+}
+
 /**
  * The `quality` value that goes on the wire, or undefined to omit the
  * parameter. Unknown values are omitted, never guessed; paramWarnings reports
@@ -90,7 +114,13 @@ function editUrl(endpoint) { return `${resolveEndpoint(DESCRIPTOR, endpoint)}${D
 function modelsUrl(endpoint) { return `${resolveEndpoint(DESCRIPTOR, endpoint)}${DESCRIPTOR.endpoint.modelsPath}`; }
 
 function sizesForRoute(route) {
-  return isDalleModel(route) ? ASPECT_SIZES_DALLE : ASPECT_SIZES;
+  if (isDalleModel(route)) return ASPECT_SIZES_DALLE;
+  if (ARBITRARY_IMAGE_MODEL.test(String(route?.modelId || ''))) {
+    const table = new Map();
+    for (const aspect of VALID_ASPECT_RATIOS) table.set(aspect, exactWxHSize(aspect) ?? ASPECT_SIZES.get(aspect) ?? ULTRA_STATIC_SLOT[aspect]);
+    return table;
+  }
+  return ASPECT_SIZES;
 }
 
 /** Manifest-first wire geometry for the requested aspect ratio. */

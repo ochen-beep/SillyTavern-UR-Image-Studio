@@ -342,7 +342,8 @@ test('chain: img2img body keeps geometry and omits input_fidelity', async () => 
       route: AUTO_ROUTE(), request: { prompt: 'Edit this', aspectRatio: '16:9', quality: 'auto', references: [{ dataUrl: PNG }], requestId: 'req_chain_0002' }, transport,
     });
     const body = transport.calls[2].body;
-    assert.equal(body.size, '1536x1024', 'геометрия едет как в generations');
+    // gpt-image-2 (2026-12): точный ÷16 WxH вместо 3-слотового статика
+    assert.equal(body.size, '1536x864', 'геометрия едет как в generations');
     assert.equal(body.input_fidelity, undefined, 'input_fidelity — параметр edits, в generations не идёт');
     assert.equal(body.aspect_ratio, undefined);
   } finally { restore(); }

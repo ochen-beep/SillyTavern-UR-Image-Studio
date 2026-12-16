@@ -180,6 +180,32 @@ test('openai-images: without a manifest the static taxonomy and warnings are unc
     assert.match(result.warnings[0].details, /5:7/);
 });
 
+test('openai-images: gpt-image-2+ computes exact ÷16 WxH for the requested aspect', async () => {
+    // Живые пробы 2026-12-16 (elysium 2.6-flare, ddtnew gpt-image-2): оба шлюза
+    // вернули пиксель-в-пиксель 1536x864 / 864x1536 / 1152x1536 / 1536x656.
+    const { body, result } = await generate(route('openai-images', 'openai/gpt-image-2.6-flare'), { prompt: 'A lighthouse', aspectRatio: '16:9', quality: 'auto', references: [] });
+    assert.equal(body.size, '1536x864');
+    assert.deepEqual(result.warnings, []);
+    const portrait = await generate(route('openai-images', 'openai/gpt-image-2.5-flare'), { prompt: 'A lighthouse', aspectRatio: '9:16', quality: 'auto', references: [] });
+    assert.equal(portrait.body.size, '864x1536');
+    const wide = await generate(route('openai-images', 'openai/gpt-image-2'), { prompt: 'A lighthouse', aspectRatio: '21:9', quality: 'auto', references: [] });
+    assert.equal(wide.body.size, '1536x656');
+});
+
+test('openai-images: out-of-envelope aspects and 1:1 keep static slots on gpt-image-2+', async () => {
+    // 1:4 за пределами лимита произвольных размеров 1:3..3:1 — статичный слот,
+    // как и сегодня; апстрим всё равно клампит экстримы в бесформенные вёдра.
+    const { body } = await generate(route('openai-images', 'openai/gpt-image-2.6-flare'), { prompt: 'A lighthouse', aspectRatio: '1:4', quality: 'auto', references: [] });
+    assert.equal(body.size, '1024x1536');
+    const square = await generate(route('openai-images', 'openai/gpt-image-2'), { prompt: 'A lighthouse', aspectRatio: '1:1', quality: 'auto', references: [] });
+    assert.equal(square.body.size, '1024x1024');
+});
+
+test('openai-images: gpt-image-1.x keeps the 3-slot taxonomy', async () => {
+    const { body } = await generate(route('openai-images', 'gpt-image-1.5'), { prompt: 'A lighthouse', aspectRatio: '16:9', quality: 'auto', references: [] });
+    assert.equal(body.size, '1536x1024');
+});
+
 test('openai-images: dall-e keeps its own static table and quality scale', async () => {
     const { body } = await generate(route('openai-images', 'dall-e-3'), { prompt: 'A lighthouse', aspectRatio: '16:9', quality: 'high', references: [] });
     assert.equal(body.size, '1792x1024');
