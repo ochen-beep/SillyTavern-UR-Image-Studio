@@ -1312,22 +1312,32 @@ test('qualityOptionsFor follows the model family and marks the current value', a
     assert.match(qualityOptionsFor('', 'high'), /<option value="high" selected>/, 'no model keeps the generic scale');
 });
 
-test('aspectOptionsFor filters by family and manifest, ascending ratio order', async () => {
+test('aspectOptionsFor filters by family and manifest, square-first pair order', async () => {
     const { aspectOptionsFor } = await import('../src/ui/tab-generate.js');
     // Family table: gpt-image lives inside 1:3..3:1 — the ultra extremes drop.
     const gpt = aspectOptionsFor('gpt-image-2.6-flare', '16:9');
     assert.match(gpt, /<option value="16:9" selected>16:9<\/option>/);
     assert.doesNotMatch(gpt, /value="1:4"|value="4:1"|value="1:8"|value="8:1"/);
-    // Ascending by ratio: portrait extremes first, landscape extremes last.
-    assert.ok(gpt.indexOf('value="1:1"') < gpt.indexOf('value="5:4"')
-        && gpt.indexOf('value="5:4"') < gpt.indexOf('value="16:9"')
-        && gpt.indexOf('value="16:9"') < gpt.indexOf('value="21:9"'), 'ascending order kept');
-    // Banana 2.1/3 are the only ultra carriers (vendor docs + live manifests),
-    // and their extremes lead the list instead of a bolted-on tail block.
+    // Firefly/Ideogram convention: square first, then landscape+portrait pairs
+    // by increasing deviation from square, extremes close the list.
+    assert.ok(gpt.startsWith('<option value="1:1"'), 'square first');
+    assert.ok(gpt.indexOf('value="5:4"') < gpt.indexOf('value="4:5"')
+        && gpt.indexOf('value="4:5"') < gpt.indexOf('value="4:3"')
+        && gpt.indexOf('value="4:3"') < gpt.indexOf('value="3:4"')
+        && gpt.indexOf('value="3:4"') < gpt.indexOf('value="3:2"')
+        && gpt.indexOf('value="3:2"') < gpt.indexOf('value="2:3"')
+        && gpt.indexOf('value="2:3"') < gpt.indexOf('value="16:9"')
+        && gpt.indexOf('value="16:9"') < gpt.indexOf('value="9:16"')
+        && gpt.indexOf('value="9:16"') < gpt.indexOf('value="21:9"'), 'paired deviation order');
+    // Banana 2.1/3 are the only ultra carriers (vendor docs + live manifests);
+    // their extremes close the list as interleaved pairs (4:1, 1:4, 8:1, 1:8).
     const banana = aspectOptionsFor('nano-banana-3', '16:9');
     assert.match(banana, /value="16:9" selected>16:9<\/option>/);
-    assert.ok(banana.startsWith('<option value="1:8"'), '1:8 opens the list');
-    assert.ok(banana.indexOf('value="8:1"') > banana.indexOf('value="21:9"'), '8:1 closes the list');
+    assert.ok(banana.startsWith('<option value="1:1"'), 'square first for banana too');
+    assert.ok(banana.indexOf('value="21:9"') < banana.indexOf('value="4:1"')
+        && banana.indexOf('value="4:1"') < banana.indexOf('value="1:4"')
+        && banana.indexOf('value="1:4"') < banana.indexOf('value="8:1"')
+        && banana.indexOf('value="8:1"') < banana.indexOf('value="1:8"'), 'ultra pairs close the list');
     assert.match(aspectOptionsFor('nano-banana-3', '1:8'), /value="1:8" selected>1:8<\/option>/);
     assert.match(aspectOptionsFor('gemini-nano-banana-2.1', '1:1'), /value="1:8"/);
     assert.match(aspectOptionsFor('gemini-3.1-flash-image', '1:1'), /value="1:8"/);
@@ -1337,11 +1347,15 @@ test('aspectOptionsFor filters by family and manifest, ascending ratio order', a
     assert.match(manifest, /value="16:9" selected/);
     assert.doesNotMatch(manifest, /value="1:8"/);
     assert.equal((manifest.match(/<option /g) || []).length, 3);
-    // A manifest speaking a foreign vocabulary falls back to permissive.
-    assert.match(aspectOptionsFor('grok-imagine-image', '1:1', ['20:9', '9:19.5']), /value="21:9"/);
-    // Unknown model without a manifest: everything stays selectable.
-    assert.match(aspectOptionsFor('some-unknown-model', '1:1'), /value="8:1"/);
-    // Current value outside the supported set snaps like quality does.
+    // A manifest speaking a foreign vocabulary falls back to the core ten.
+    const foreign = aspectOptionsFor('grok-imagine-image', '1:1', ['20:9', '9:19.5']);
+    assert.match(foreign, /value="21:9"/);
+    assert.doesNotMatch(foreign, /value="1:8"/);
+    // Unknown models: the core ten — ultra stays a banana-only specialty.
+    const unknown = aspectOptionsFor('some-unknown-model', '1:1');
+    assert.match(unknown, /value="21:9"/);
+    assert.doesNotMatch(unknown, /value="1:4"|value="4:1"|value="1:8"|value="8:1"/);
+    // Current value outside the supported set snaps to the square.
     assert.match(aspectOptionsFor('gpt-image-2.5-sunburst', '1:8'), /value="1:1" selected/);
     // Trimmed generations keep their documented subsets.
     assert.doesNotMatch(aspectOptionsFor('bytedance/seedream-v5.0-flash', '1:1'), /value="21:9"/);

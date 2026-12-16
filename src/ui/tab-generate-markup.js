@@ -295,9 +295,9 @@ export function qualityOptionsFor(modelId, current = '') {
  * @param {string[]|null} [manifestRatios] the selected model's manifest enum
  */
 export function aspectOptionsFor(modelId, current = '', manifestRatios = null) {
-    const values = supportedAspectRatiosFor(modelId, manifestRatios) || VALID_ASPECT_RATIOS;
+    const values = supportedAspectRatiosFor(modelId, manifestRatios);
     // The neutral snap target is the square, not whatever happens to lead the
-    // ascending list (9:16 would otherwise catch every unsupported value).
+    // list.
     const fallback = values.includes('1:1') ? '1:1' : values[0];
     const known = values.includes(current) ? current : fallback;
     return values.map(value => `<option value="${value}"${value === known ? ' selected' : ''}>${value}</option>`).join('');

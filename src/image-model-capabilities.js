@@ -81,9 +81,10 @@ export function imageSizeSupported(modelId, size) {
 // 51 publish an aspect enum; 21 share the "modern 15" that contains every
 // core aspect plus vendor extras outside the URIS vocabulary). Statics are
 // the fallback for manifest-less gateways; a manifest aspectRatios list
-// always wins. Same contract as the size table: null = no knowledge = the
-// full vocabulary stays selectable (the wire-side warning remains the
-// backstop for what the filter cannot know).
+// always wins. UNKNOWN models fall back to the core ten — the ultras stay a
+// banana-only offer instead of tempting users into upstream clamp buckets.
+// This is DISPLAY filtering only (the dropdown); it never gates a request,
+// and the wire-side warning remains the backstop for what it cannot know.
 
 const ASPECT_CORE_TEN = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'];
 const ASPECT_ULTRA_FOURTEEN = [...ASPECT_CORE_TEN, '1:4', '4:1', '1:8', '8:1'];
@@ -113,22 +114,21 @@ const ASPECT_RATIO_TABLE = [
 ];
 
 /**
- * The aspect ratios a model supports, in URIS canonical order, or null when
- * URIS has no knowledge (unknown model, no manifest) and the full vocabulary
- * must stay selectable. A manifest enum wins over the family table; a
- * manifest that speaks only values outside the URIS vocabulary yields null
- * (cannot judge → permissive).
+ * The aspect ratios a model supports, in URIS canonical (square-first) order.
+ * A manifest enum wins over the family table; a manifest speaking only values
+ * outside the URIS vocabulary and unknown models both fall back to the core
+ * ten — the ultra extremes are offered only where they actually work.
  * @param {string} modelId
  * @param {string[]|null} [manifestRatios] route.capabilities.aspectRatios
- * @returns {string[]|null}
+ * @returns {string[]}
  */
 export function supportedAspectRatiosFor(modelId, manifestRatios = null) {
     if (Array.isArray(manifestRatios) && manifestRatios.length) {
         const filtered = VALID_ASPECT_RATIOS.filter(value => manifestRatios.includes(value));
-        return filtered.length ? filtered : null;
+        if (filtered.length) return filtered;
+        return VALID_ASPECT_RATIOS.filter(value => ASPECT_CORE_TEN.includes(value));
     }
     const model = String(modelId || '');
-    if (!model) return null;
     for (const [pattern, set] of ASPECT_RATIO_TABLE) {
         if (pattern.test(model)) {
             // Membership lives in the table, ORDER lives in the core vocabulary:
@@ -136,7 +136,7 @@ export function supportedAspectRatiosFor(modelId, manifestRatios = null) {
             return VALID_ASPECT_RATIOS.filter(value => set.includes(value));
         }
     }
-    return null;
+    return VALID_ASPECT_RATIOS.filter(value => ASPECT_CORE_TEN.includes(value));
 }
 
 /**
