@@ -10,6 +10,7 @@ import { POST_FILTER, getFilter } from '../post-navigator.js';
 import { hashMessage, normalizeTemplateSelection, resolveDraftTemplateId } from '../generation-drafts.js';
 import { STUDIO_CHAT_ID } from '../studio-scope.js';
 import { detectModelFamily, VALID_PARAMS } from '../dispatch-plan.js';
+import { supportedAspectRatiosFor } from '../image-model-capabilities.js';
 import { renderAmbiguitiesMarkup } from './tab-generate-refs.js';
 
 // ── Prompt-first pure view helpers ──
@@ -182,7 +183,7 @@ export function renderGenerateMarkup(vm) {
 
             <div class="uris-gen-params">
                 <span class="uris-param"><span class="uris-param-label">Стороны</span>
-                    <select class="text_pole" id="urisAspect">${VALID_ASPECT_RATIOS.map(r => `<option ${r === draft.aspectRatio ? 'selected' : ''}>${r}</option>`).join('')}</select></span>
+                    <select class="text_pole" id="urisAspect">${vm.aspectOptions || aspectOptionsFor('', draft.aspectRatio)}</select></span>
                 <span class="uris-param"><span class="uris-param-label">Модель</span>${renderModelSelectMarkup(vm.modelChoices)}</span>
             </div>
             <div class="uris-gen-params">
@@ -279,6 +280,22 @@ const QUALITY_BY_FAMILY = VALID_PARAMS.quality;
 /** Quality dropdown options for the selected model's family. */
 export function qualityOptionsFor(modelId, current = '') {
     const values = QUALITY_BY_FAMILY[detectModelFamily(modelId)] || QUALITY_BY_FAMILY.default;
+    const known = values.includes(current) ? current : values[0];
+    return values.map(value => `<option value="${value}"${value === known ? ' selected' : ''}>${value}</option>`).join('');
+}
+
+/**
+ * Aspect dropdown options for the selected model: manifest enum first
+ * (route.capabilities.aspectRatios), then the family table, permissive for
+ * unknown models. An unsupported saved value snaps to the first supported
+ * one — same contract as qualityOptionsFor. Canonical URIS order is
+ * preserved by both sources.
+ * @param {string} modelId
+ * @param {string} [current]
+ * @param {string[]|null} [manifestRatios] the selected model's manifest enum
+ */
+export function aspectOptionsFor(modelId, current = '', manifestRatios = null) {
+    const values = supportedAspectRatiosFor(modelId, manifestRatios) || VALID_ASPECT_RATIOS;
     const known = values.includes(current) ? current : values[0];
     return values.map(value => `<option value="${value}"${value === known ? ' selected' : ''}>${value}</option>`).join('');
 }

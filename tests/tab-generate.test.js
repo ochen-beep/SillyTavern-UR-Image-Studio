@@ -418,7 +418,7 @@ test('renderGenerateMarkup renders aspect/size/quality selectors with selected v
         messageText: 'a cat',
     }));
     assert.match(markup, /<select[^>]*id="urisAspect"/);
-    assert.match(markup, /<option selected>16:9<\/option>/);
+    assert.match(markup, /<option value="16:9" selected>16:9<\/option>/);
     assert.match(markup, /<option selected>4K<\/option>/);
     assert.match(markup, /<option value="medium" selected>medium<\/option>/);
 });
@@ -1310,6 +1310,35 @@ test('qualityOptionsFor follows the model family and marks the current value', a
     assert.match(qualityOptionsFor('gpt-image-1', 'medium'), /<option value="medium" selected>medium<\/option>/);
     assert.match(qualityOptionsFor('gpt-image-1', 'bogus'), /<option value="auto" selected>/, 'unknown value falls back to auto');
     assert.match(qualityOptionsFor('', 'high'), /<option value="high" selected>/, 'no model keeps the generic scale');
+});
+
+test('aspectOptionsFor filters by family and manifest, preserving canonical order', async () => {
+    const { aspectOptionsFor } = await import('../src/ui/tab-generate.js');
+    // Family table: gpt-image lives inside 1:3..3:1 — the ultra extremes drop.
+    const gpt = aspectOptionsFor('gpt-image-2.6-flare', '16:9');
+    assert.match(gpt, /<option value="16:9" selected>16:9<\/option>/);
+    assert.doesNotMatch(gpt, /value="1:4"|value="4:1"|value="1:8"|value="8:1"/);
+    assert.ok(gpt.indexOf('value="16:9"') < gpt.indexOf('value="21:9"'), 'canonical order kept');
+    // Banana 2.1/3 are the only ultra carriers (vendor docs + live manifests).
+    assert.match(aspectOptionsFor('nano-banana-3', '1:8'), /value="1:8" selected>1:8<\/option>/);
+    assert.match(aspectOptionsFor('gemini-nano-banana-2.1', '1:1'), /value="1:8"/);
+    assert.match(aspectOptionsFor('gemini-3.1-flash-image', '1:1'), /value="1:8"/);
+    assert.doesNotMatch(aspectOptionsFor('nano-banana-2', '1:1'), /value="1:8"/);
+    // Manifest wins over the family: an enum subset narrows the dropdown.
+    const manifest = aspectOptionsFor('nano-banana-3', '16:9', ['1:1', '16:9', '21:9']);
+    assert.match(manifest, /value="16:9" selected/);
+    assert.doesNotMatch(manifest, /value="1:8"/);
+    assert.equal((manifest.match(/<option /g) || []).length, 3);
+    // A manifest speaking a foreign vocabulary falls back to permissive.
+    assert.match(aspectOptionsFor('grok-imagine-image', '1:1', ['20:9', '9:19.5']), /value="21:9"/);
+    // Unknown model without a manifest: everything stays selectable.
+    assert.match(aspectOptionsFor('some-unknown-model', '1:1'), /value="8:1"/);
+    // Current value outside the supported set snaps like quality does.
+    assert.match(aspectOptionsFor('gpt-image-2.5-sunburst', '1:8'), /value="1:1" selected/);
+    // Trimmed generations keep their documented subsets.
+    assert.doesNotMatch(aspectOptionsFor('bytedance/seedream-v5.0-flash', '1:1'), /value="21:9"/);
+    assert.match(aspectOptionsFor('bytedance/seedream-v5.5', '1:1'), /value="21:9"/);
+    assert.doesNotMatch(aspectOptionsFor('flux-kontext', '1:1'), /value="4:5"/);
 });
 
 test('renderModelSelectMarkup covers no-connection, empty-list, manual and list cases', async () => {

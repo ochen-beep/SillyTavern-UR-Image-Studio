@@ -18,6 +18,7 @@
  * `null` means "no per-model knowledge" and must never gate a request: unknown
  * (custom, renamed, future) models keep the previous permissive behaviour.
  */
+import { VALID_ASPECT_RATIOS } from './core.js';
 
 /** Resolution tiers the Gemini image API accepts, in ascending cost order. */
 export const IMAGE_SIZE_TIERS = Object.freeze(['512', '1K', '2K', '4K', '8K']);
@@ -71,6 +72,67 @@ export function imageSizeSupported(modelId, size) {
     const tiers = supportedImageSizesFor(modelId);
     if (tiers === null) return null;
     return tiers.includes(String(size || '').trim());
+}
+
+// ── Aspect vocabulary (URIS's 14, core.js VALID_ASPECT_RATIOS) ──
+//
+// The ultra extremes (1:4/4:1/1:8/8:1) are a Nano Banana 2.1/3 specialty:
+// vendor docs agree with the live NanoGpt manifests (2026-12-16, 287 models —
+// 51 publish an aspect enum; 21 share the "modern 15" that contains every
+// core aspect plus vendor extras outside the URIS vocabulary). Statics are
+// the fallback for manifest-less gateways; a manifest aspectRatios list
+// always wins. Same contract as the size table: null = no knowledge = the
+// full vocabulary stays selectable (the wire-side warning remains the
+// backstop for what the filter cannot know).
+
+const ASPECT_CORE_TEN = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'];
+const ASPECT_ULTRA_FOURTEEN = [...ASPECT_CORE_TEN, '1:4', '4:1', '1:8', '8:1'];
+// Flux Kontext has no 4:5/5:4 in its enum (docs.bfl.ai).
+const ASPECT_KONTEXT_EIGHT = ['1:1', '2:3', '3:2', '3:4', '4:3', '9:16', '16:9', '21:9'];
+// Grok Imagine: confirmed ratios only; 1:2/2:1 sit outside the URIS vocabulary.
+const ASPECT_GROK_SEVEN = ['1:1', '2:3', '3:2', '3:4', '4:3', '9:16', '16:9'];
+// Seedream v5.0-flash is a trimmed generation (no 21:9/4:5/5:4 — live manifest).
+const ASPECT_FLASH_SEVEN = ['1:1', '3:2', '2:3', '3:4', '4:3', '9:16', '16:9'];
+
+// Ordered: first match wins. Rules are aspect-specific and deliberately do
+// not reuse dispatch-plan families (seedream/qwen/flux-3 never become routing
+// families — this is display filtering, not dialect selection).
+const ASPECT_RATIO_TABLE = [
+    [/nano[-_. ]?banana[-_. ]?3/i, ASPECT_ULTRA_FOURTEEN],
+    [/nano[-_. ]?banana[-_. ]?2[._-]?\d/i, ASPECT_ULTRA_FOURTEEN],
+    [/gemini-3[._-]1[^/\s]*image/i, ASPECT_ULTRA_FOURTEEN],
+    [/nano[-_. ]?banana|gemini-\d[^/\s]*image/i, ASPECT_CORE_TEN],
+    [/gpt-image/i, ASPECT_CORE_TEN],
+    [/dall[-_. ]?e/i, ASPECT_CORE_TEN],
+    [/flux[^/\s]*3/i, ASPECT_CORE_TEN],
+    [/flux[^/\s]*kontext/i, ASPECT_KONTEXT_EIGHT],
+    [/grok[^/\s]*(?:imagine|image)/i, ASPECT_GROK_SEVEN],
+    [/seedream-v5\.0-flash/i, ASPECT_FLASH_SEVEN],
+    [/seedream/i, ASPECT_CORE_TEN],
+    [/qwen-image/i, ASPECT_CORE_TEN],
+];
+
+/**
+ * The aspect ratios a model supports, in URIS canonical order, or null when
+ * URIS has no knowledge (unknown model, no manifest) and the full vocabulary
+ * must stay selectable. A manifest enum wins over the family table; a
+ * manifest that speaks only values outside the URIS vocabulary yields null
+ * (cannot judge → permissive).
+ * @param {string} modelId
+ * @param {string[]|null} [manifestRatios] route.capabilities.aspectRatios
+ * @returns {string[]|null}
+ */
+export function supportedAspectRatiosFor(modelId, manifestRatios = null) {
+    if (Array.isArray(manifestRatios) && manifestRatios.length) {
+        const filtered = VALID_ASPECT_RATIOS.filter(value => manifestRatios.includes(value));
+        return filtered.length ? filtered : null;
+    }
+    const model = String(modelId || '');
+    if (!model) return null;
+    for (const [pattern, set] of ASPECT_RATIO_TABLE) {
+        if (pattern.test(model)) return [...set];
+    }
+    return null;
 }
 
 /**

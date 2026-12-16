@@ -32,6 +32,7 @@ import {
     renderGenerateMarkup,
     renderEmptyStateMarkup,
     qualityOptionsFor,
+    aspectOptionsFor,
     composeEffectiveParams,
     composeInsertedPrompt,
 } from './tab-generate-markup.js';
@@ -59,6 +60,7 @@ export {
     renderGenerateMarkup,
     renderEmptyStateMarkup,
     qualityOptionsFor,
+    aspectOptionsFor,
     renderModelSelectMarkup,
     composeEffectiveParams,
     composeInsertedPrompt,
@@ -112,6 +114,9 @@ export async function resolveModelChoices(loadConnection = getConnection) {
         ? (state.settings.globalGenerationDefaults?.modelId || '') : '') || conn?.model?.id || '';
     const currentClassification = current ? classifyModelCapability(current, metadata.find(item => item?.modelId === current) || {}) : null;
     const manual = !current || (ids.length > 0 && !ids.includes(current));
+    // The selected model's manifest aspect enum (route.capabilities source) —
+    // narrows the Стороны dropdown before the family table is consulted.
+    const manifestAspectRatios = metadata.find(item => item?.modelId === current)?.aspectRatios || null;
     return {
         connId,
         connName: conn?.name || connId,
@@ -121,6 +126,7 @@ export async function resolveModelChoices(loadConnection = getConnection) {
         chatOverride: Boolean(validChatModel),
         classifications: visible.classifications,
         currentClassification,
+        manifestAspectRatios,
     };
 }
 
@@ -264,7 +270,13 @@ export async function render(root) {
         reportFailure({ scope: URIS_SCOPES.params, message: `Модель чата недоступна: ${e?.message || e}`, toast: true });
     }
     if (!isCurrent()) return;
-    root.innerHTML = renderGenerateMarkup({ ...vm, modelChoices, qualityOptions: qualityOptionsFor(modelChoices?.current || '', effectiveDraft.quality), isStudio: studio });
+    root.innerHTML = renderGenerateMarkup({
+        ...vm,
+        modelChoices,
+        qualityOptions: qualityOptionsFor(modelChoices?.current || '', effectiveDraft.quality),
+        aspectOptions: aspectOptionsFor(modelChoices?.current || '', effectiveDraft.aspectRatio, modelChoices?.manifestAspectRatios || null),
+        isStudio: studio,
+    });
     bindGenerate(root);
     // The "Advanced" row (Size/Quality/Flow/Automation) lives under a
     // collapsible; its position persists in settings.accordionState and

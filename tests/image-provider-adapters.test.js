@@ -117,6 +117,31 @@ test('openai-images scales the manifest-less gpt-image-2 canvas by the resolutio
   assert.ok(legacyResult.warnings.some(w => w.feature === 'Размер'));
 });
 
+test('openai-images warns pre-send when an ultra aspect lands on the static slot', async () => {
+  const transport = makeTransport(jsonResponse({ data: [{ url: 'https://cdn.example/r.png' }] }));
+  const result = await invokeImageProvider({
+    endpoint: 'https://api.example/v1', apiKey: 'secret', connection: { timeoutMs: 4100 },
+    route: route('openai-images', 'gpt-image-2'),
+    request: { prompt: 'x', aspectRatio: '1:8', imageSize: '1K', quality: 'auto', references: [] }, transport,
+  });
+  assert.equal(JSON.parse(transport.calls[0].options.body).size, '1024x1536');
+  const warning = result.warnings.find(w => w.feature === 'Стороны');
+  assert.ok(warning, 'pre-send warning missing');
+  assert.match(warning.details, /1:3…3:1/);
+  assert.match(warning.details, /1024x1536/);
+  // A manifest listing the ultra ratio governs the wire — no warning.
+  const manifestTransport = makeTransport(jsonResponse({ data: [{ url: 'https://cdn.example/r.png' }] }));
+  const manifestResult = await invokeImageProvider({
+    endpoint: 'https://api.example/v1', apiKey: 'secret', connection: { timeoutMs: 4100 },
+    route: route('openai-images', 'gpt-image-2', {
+      capabilities: { supportedParameters: ['aspect_ratio'], aspectRatios: ['1:1', '16:9', '1:8'] },
+    }),
+    request: { prompt: 'x', aspectRatio: '1:8', imageSize: '1K', quality: 'auto', references: [] }, transport: manifestTransport,
+  });
+  assert.equal(JSON.parse(manifestTransport.calls[0].options.body).aspect_ratio, '1:8');
+  assert.deepEqual(manifestResult.warnings, []);
+});
+
 test('openai-images keeps the manifest in charge: NanoGpt gpt-image tier rides the resolution field', async () => {
   const transport = makeTransport(jsonResponse({ data: [{ url: 'https://cdn.example/r.png' }] }));
   const result = await invokeImageProvider({

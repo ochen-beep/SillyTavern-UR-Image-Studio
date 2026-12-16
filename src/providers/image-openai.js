@@ -638,6 +638,15 @@ function paramWarnings(route, request) {
   if (request?.aspectRatio && wireGeometry(route, request).param === null) {
     warnings.push({ feature: 'Стороны', details: `соотношение ${request.aspectRatio} не поддерживается ни манифестом модели, ни таблицей шлюза — геометрия не передана, размер выберет провайдер` });
   }
+  // The dropdown filters ultra aspects out for gpt-image, but paths the filter
+  // cannot see (bridge calls, manual model ids, unknown families) still reach
+  // the static ultra slot — say so BEFORE the paid POST, not in the post-check.
+  const geometry = request?.aspectRatio ? wireGeometry(route, request) : null;
+  if (geometry && geometry.param === 'size' && geometry.source === 'static-table'
+    && ARBITRARY_IMAGE_MODEL.test(String(route?.modelId || ''))
+    && exactWxHSize(request.aspectRatio) === null) {
+    warnings.push({ feature: 'Стороны', details: `аспект ${request.aspectRatio} для gpt-image недоступен (лимит пропорций 1:3…3:1) — будет ближайший статичный слот ${geometry.value}` });
+  }
   if (request?.imageSize && resolutionTier(route, request) === undefined && manifestSpeaksResolution(route)) {
     warnings.push({ feature: 'Размер', details: `размер ${request.imageSize} не поддерживается этой моделью — параметр опущен.` });
   }
