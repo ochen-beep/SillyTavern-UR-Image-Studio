@@ -328,9 +328,12 @@ export function aspectParamMarkup(modelId, current = '', manifestRatios = null) 
     const values = supportedAspectRatiosFor(modelId, manifestRatios);
     const fallback = values.includes('1:1') ? '1:1' : values[0];
     const known = values.includes(current) ? current : fallback;
+    // 4-column grid without broken pairs: 1:1 always spans two (horizontal
+    // tile), 21:9 joins it in the full 14-set — 16 units fill four clean rows.
+    const span2 = value => value === '1:1' || (value === '21:9' && values.length === 14);
     const tiles = values.map(value =>
-        `<button type="button" class="uris-aspect-tile${value === known ? ' uris-aspect-tile-active' : ''}" data-value="${value}" role="option" aria-selected="${value === known}">`
-        + `<span class="uris-aspect-shape" style="${aspectShapeStyleFor(value)}"></span>`
+        `<button type="button" class="uris-aspect-tile${span2(value) ? ' uris-aspect-tile-span2' : ''}${value === '1:1' ? ' uris-aspect-tile-wide' : ''}${value === known ? ' uris-aspect-tile-active' : ''}" data-value="${value}" role="option" aria-selected="${value === known}">`
+        + `<span class="uris-aspect-tile-icon"><span class="uris-aspect-shape" style="${aspectShapeStyleFor(value)}"></span></span>`
         + `<span class="uris-aspect-tile-label">${value}</span></button>`).join('');
     return `<span class="uris-param uris-aspect-param"><span class="uris-param-label">Стороны</span>`
         + `<button type="button" class="uris-aspect-trigger" id="urisAspectBtn" aria-haspopup="listbox" aria-expanded="false" title="Соотношение сторон">`

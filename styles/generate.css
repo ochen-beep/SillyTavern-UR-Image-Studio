@@ -520,9 +520,9 @@
 .uris-aspect-tile-active .uris-aspect-shape { border-color: var(--uris-accent); }
 .uris-aspect-picker {
     position: absolute; top: calc(100% + 4px); left: 0; z-index: 20;
-    display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
-    width: min(340px, calc(100% - 8px));
-    padding: 8px; border-radius: var(--uris-radius-card);
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+    width: min(300px, calc(100% - 8px));
+    padding: 6px; border-radius: var(--uris-radius-card);
     background: var(--uris-surface-card); border: 1px solid var(--uris-border-soft);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
@@ -530,11 +530,16 @@
    cascade) — without this guard the picker renders permanently open. */
 .uris-aspect-picker[hidden] { display: none; }
 .uris-aspect-tile {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
-    min-height: 56px; padding: 6px 4px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-height: 50px; padding: 4px 2px;
     background: var(--uris-surface-btn); border: 1px solid var(--uris-border-soft);
     border-radius: var(--uris-radius-card); color: inherit; cursor: pointer;
 }
+/* Shared icon box: every ratio preview centers in the same 24px band, so the
+   labels under 8:1 and 1:1 stand on one baseline. */
+.uris-aspect-tile-icon { height: 24px; display: flex; align-items: center; justify-content: center; }
+.uris-aspect-tile-span2 { grid-column: span 2; }
+.uris-aspect-tile-wide { flex-direction: row; gap: 8px; }
 .uris-aspect-tile:hover { border-color: var(--uris-accent-line); background: var(--uris-accent-soft); }
 .uris-aspect-tile-active { background: var(--uris-accent-soft); border-color: var(--uris-accent-line); }
 .uris-aspect-tile-label { font-size: var(--uris-font-sm); color: var(--uris-text-strong); }
