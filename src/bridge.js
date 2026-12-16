@@ -62,7 +62,7 @@ const MAX_PROMPT_CHARS = 100_000;
 // Largest provider family limit (Gemini 3.x, dispatch-plan); the wire
 // re-validates the actual route cap anyway (TOO_MANY_REFERENCES).
 const MAX_REFERENCES = 14;
-const VALID_QUALITIES = ['auto', 'high', 'medium', 'low'];
+const VALID_QUALITIES = ['auto', 'high', 'medium', 'low', 'xhigh', 'max'];
 
 /**
  * Structured bridge error. Consumers branch on `err.code`, never on message text.

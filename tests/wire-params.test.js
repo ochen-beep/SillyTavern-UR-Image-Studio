@@ -211,3 +211,36 @@ test('openai-images: dall-e keeps its own static table and quality scale', async
     assert.equal(body.size, '1792x1024');
     assert.equal(body.quality, 'hd');
 });
+
+// NanoGpt gpt-image-2.6-flare manifest (live 2026-12-16): aspect_ratio enum,
+// resolution tiers 1k/2k/4k, quality incl xhigh/max.
+const NANOGPT_FLARE_CAPS = {
+    references: 'supported', maxReferences: 16,
+    supportedParameters: ['resolutions', 'aspect_ratio', 'quality'],
+    imageSizes: ['1k', '2k', '4k'],
+    aspectRatios: ['1:1', '1:2', '2:1', '1:3', '3:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '9:21', '21:9'],
+    qualityValues: ['low', 'medium', 'high', 'xhigh', 'max'],
+};
+
+test('openai-images: NanoGpt manifest wires resolution tier and xhigh/max quality', async () => {
+    // Проба 2026-12-16: nano-banana-3 16:9 + resolution 2K → 2720x1530;
+    // elysium 2.6-flare принимает xhigh/max на 2.5+.
+    const { body, result } = await generate(route('openai-images', 'gpt-image-2.6-flare', NANOGPT_FLARE_CAPS), { prompt: 'A lighthouse', aspectRatio: '16:9', imageSize: '2K', quality: 'max', references: [] });
+    assert.equal(body.aspect_ratio, '16:9');
+    assert.equal(body.resolution, '2k');
+    assert.equal(body.quality, 'max');
+    assert.deepEqual(result.warnings, []);
+});
+
+test('openai-images: tier outside the manifest vocabulary is dropped with a warning', async () => {
+    const { body, result } = await generate(route('openai-images', 'gpt-image-2.6-flare', NANOGPT_FLARE_CAPS), { prompt: 'A lighthouse', aspectRatio: '16:9', imageSize: '8K', quality: 'auto', references: [] });
+    assert.equal(body.resolution, undefined);
+    assert.match(result.warnings.map(w => w.feature).join(','), /Размер/);
+});
+
+test('openai-images: quality max travels without a manifest too (arbitrary WxH intact)', async () => {
+    const { body, result } = await generate(route('openai-images', 'openai/gpt-image-2.6-flare'), { prompt: 'A lighthouse', aspectRatio: '16:9', quality: 'max', references: [] });
+    assert.equal(body.quality, 'max');
+    assert.equal(body.size, '1536x864');
+    assert.deepEqual(result.warnings, []);
+});

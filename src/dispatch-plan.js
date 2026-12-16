@@ -190,7 +190,9 @@ export function dialectOrder(apiShape, family) {
 
 export const VALID_PARAMS = Object.freeze({
     quality: Object.freeze({
-        [MODEL_FAMILIES.GPT_IMAGE]: ['auto', 'low', 'medium', 'high'],
+        // gpt-image-2.5+ declare xhigh/max (OpenAI API reference, 2026-12);
+        // manifests (NanoGpt qualityValues) narrow the offer per model.
+        [MODEL_FAMILIES.GPT_IMAGE]: ['auto', 'low', 'medium', 'high', 'xhigh', 'max'],
         [MODEL_FAMILIES.DALL_E]: ['auto', 'standard', 'hd'],
         default: ['auto', 'low', 'medium', 'high'],
     }),

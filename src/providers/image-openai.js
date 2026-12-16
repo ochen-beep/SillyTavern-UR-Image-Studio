@@ -43,7 +43,7 @@ const ASPECT_SIZES_DALLE = new Map([
   // Portrait
   ['2:3', '1024x1792'], ['3:4', '1024x1792'], ['4:5', '1024x1792'], ['9:16', '1024x1792'],
 ]);
-const QUALITY_VALUES = new Set(['auto', 'low', 'medium', 'high']);
+const QUALITY_VALUES = new Set(['auto', 'low', 'medium', 'high', 'xhigh', 'max']);
 // dall-e speaks the legacy quality scale (standard/hd) and REJECTS the
 // gpt-image values with HTTP 400. Both vocabularies are accepted as INPUT: the
 // value is persisted per chat (and the external bridge only ever sends the
@@ -128,10 +128,38 @@ function wireGeometry(route, request) {
   return resolveWireGeometry({ route, aspectRatio: request?.aspectRatio, fallbackTable: sizesForRoute(route) });
 }
 
+// Resolution tier («Размер» preset: 512/1K/2K/4K/8K) travels only when the
+// manifest says the model speaks tiers — NanoGpt publishes `resolutions`
+// ([1k,2k,4k]) and accepts a `resolution` request field (probe 2026-12-16:
+// nano-banana-3 16:9 + resolution 2K → 2720x1530). Gateways without a
+// vocabulary keep the old silent behavior; a tier the manifest declares for
+// the family but not for this model is dropped with a warning.
+function resolutionTier(route, request) {
+  const tier = typeof request?.imageSize === 'string' ? request.imageSize.trim() : '';
+  if (!tier) return undefined;
+  const capabilities = route?.capabilities || {};
+  const params = Array.isArray(capabilities.supportedParameters) ? capabilities.supportedParameters : [];
+  const declared = Array.isArray(capabilities.imageSizes) ? capabilities.imageSizes.map(value => String(value).toLowerCase()) : null;
+  const speaks = params.includes('resolution') || params.includes('resolutions')
+    || (declared && declared.some(value => /^\d+(\.\d+)?k$/.test(value)));
+  if (!speaks) return undefined;
+  const lower = tier.toLowerCase();
+  return declared && !declared.includes(lower) ? undefined : lower;
+}
+
+function manifestSpeaksResolution(route) {
+  const capabilities = route?.capabilities || {};
+  const params = Array.isArray(capabilities.supportedParameters) ? capabilities.supportedParameters : [];
+  const declared = Array.isArray(capabilities.imageSizes) ? capabilities.imageSizes : [];
+  return params.includes('resolution') || params.includes('resolutions')
+    || declared.some(value => /^\d+(\.\d+)?k$/i.test(String(value)));
+}
+
 function generationBody(route, request, geometry = wireGeometry(route, request), extraBody = null) {
   const size = geometry.param === 'size' ? geometry.value : undefined;
   const aspectRatio = geometry.param === 'aspect_ratio' ? geometry.value : undefined;
   const quality = wireQuality(route, request?.quality);
+  const resolution = resolutionTier(route, request);
   // output_format is intentionally omitted: gpt-image-1 defaults to PNG on
   // OpenAI, and other providers (Imagen proxies, etc.) may reject or ignore
   // the parameter. The response-side parser sniffs the actual format from
@@ -147,6 +175,7 @@ function generationBody(route, request, geometry = wireGeometry(route, request),
     n: 1,
     ...(size ? { size } : {}),
     ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}),
+    ...(resolution ? { resolution } : {}),
     ...(quality ? { quality } : {}),
   }, extraBody, EXTRA_BODY_KEYS);
 }
@@ -540,6 +569,9 @@ function paramWarnings(route, request) {
   if (request?.aspectRatio && wireGeometry(route, request).param === null) {
     warnings.push({ feature: 'Стороны', details: `соотношение ${request.aspectRatio} не поддерживается ни манифестом модели, ни таблицей шлюза — геометрия не передана, размер выберет провайдер` });
   }
+  if (request?.imageSize && resolutionTier(route, request) === undefined && manifestSpeaksResolution(route)) {
+    warnings.push({ feature: 'Размер', details: `размер ${request.imageSize} не поддерживается этой моделью — параметр опущен.` });
+  }
   if (request?.quality && request.quality !== 'auto' && wireQuality(route, request.quality) === undefined) {
     warnings.push({ feature: 'Quality', details: `значение «${request.quality}» не поддерживается этой моделью — параметр опущен` });
   }
@@ -573,6 +605,6 @@ export async function generateOpenAIImage(input) {
   }
   const geometry = wireGeometry(route, request);
   const payload = generationBody(route, request, geometry, connection?.extraBody);
-  const response = await transport.requestJson(generationUrl(endpoint), diagnosticRequestOptions({ method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal }, diagnostic, { bodyKind: 'json', parameterSource: geometry.source, wireFields: ['model', 'prompt', 'n', ...(payload.size ? ['size'] : []), ...(payload.aspect_ratio ? ['aspect_ratio'] : []), ...(payload.quality ? ['quality'] : [])] }), route, connection.timeoutMs);
+  const response = await transport.requestJson(generationUrl(endpoint), diagnosticRequestOptions({ method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal }, diagnostic, { bodyKind: 'json', parameterSource: geometry.source, wireFields: ['model', 'prompt', 'n', ...(payload.size ? ['size'] : []), ...(payload.aspect_ratio ? ['aspect_ratio'] : []), ...(payload.resolution ? ['resolution'] : []), ...(payload.quality ? ['quality'] : [])] }), route, connection.timeoutMs);
   return { ...parse(await readJsonResponse(response, 'OpenAI Images', authProfileFor(route?.generationContract))), warnings: paramWarnings(route, request) };
 }
