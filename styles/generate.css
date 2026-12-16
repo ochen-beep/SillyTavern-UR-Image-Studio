@@ -501,7 +501,10 @@
 }
 
 /* ── Visual aspect picker (Стороны) ── */
-.uris-aspect-param { position: relative; }
+/* Позиционирующий контейнер — вся строка параметров (не спан «Стороны»):
+   поповер всегда целиком внутри окна, на мобильной раскладке не уезжает
+   за край, ширина считается от контейнера, а не от вьюпорта. */
+.uris-gen-params { position: relative; }
 .uris-aspect-trigger {
     display: inline-flex; align-items: center; gap: 7px;
     min-width: 72px; padding: 3px 8px; font-size: var(--uris-font-sm);
@@ -518,7 +521,7 @@
 .uris-aspect-picker {
     position: absolute; top: calc(100% + 4px); left: 0; z-index: 20;
     display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
-    width: 340px; max-width: min(340px, calc(100vw - 32px));
+    width: min(340px, calc(100% - 8px));
     padding: 8px; border-radius: var(--uris-radius-card);
     background: var(--uris-surface-card); border: 1px solid var(--uris-border-soft);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
