@@ -1372,8 +1372,6 @@ test('generate markup renders the visual aspect picker for the model set', async
     const markup = renderGenerateMarkup(buildGenerateViewModel({
         draft, snapshot: null, automationMode: 'manual', templates: [], messageText: 'a cat',
     }));
-    const { aspectParamMarkup } = await import('../src/ui/tab-generate.js');
-    const banana = aspectParamMarkup('nano-banana-3', '1:1', null);
     const css2 = await readFile(new URL('../styles/generate.css', import.meta.url), 'utf8');
     // Trigger button + state-owning select (hidden) + the popover grid
     assert.match(markup, /id="urisAspectBtn"/);
@@ -1383,19 +1381,25 @@ test('generate markup renders the visual aspect picker for the model set', async
     assert.match(markup, /uris-aspect-tile-active" data-value="16:9"/);
     assert.doesNotMatch(markup, /data-value="1:8"/, 'ultra stays out of the default set');
     assert.equal((markup.match(/data-value="\d+:\d+"/g) || []).length, 10);
-    // 4-column grid, no broken pairs: 1:1 spans two columns (horizontal
-    // icon+label tile); in the 14-set 21:9 also spans two — 16 units fill
-    // four clean rows without holes.
-    assert.match(markup, /class="uris-aspect-tile uris-aspect-tile-span2 uris-aspect-tile-wide[^"]*" data-value="1:1"/);
-    assert.doesNotMatch(markup, /uris-aspect-tile-span2[^"]*" data-value="21:9"/, '21:9 spans only in the 14-set');
-    assert.match(banana, /uris-aspect-tile-span2 uris-aspect-tile-wide[^"]*" data-value="1:1"/);
-    assert.match(banana, /uris-aspect-tile-span2[^"]*" data-value="21:9"/);
-    const kontext = aspectParamMarkup('flux-kontext', '1:1', null);
-    assert.doesNotMatch(kontext, /uris-aspect-tile-span2[^"]*" data-value="21:9"/, '8-set keeps single-width 21:9');
-    assert.equal((banana.match(/data-value="\d+:\d+"/g) || []).length, 14);
-    // Labels sit on a shared baseline: fixed-height icon box in CSS.
-    assert.match(css2, /\.uris-aspect-tile-icon\s*\{[^}]*height:\s*24px/);
-    assert.match(css2, /grid-template-columns:\s*repeat\(4,\s*1fr\)/);
+    // 2-row column flow: pairs fill columns (1:1/21:9, 5:4/4:5, …), uniform
+    // tile size (no span classes anywhere).
+    const { aspectColumnOrder } = await import('../src/ui/tab-generate.js');
+    assert.deepEqual(
+        aspectColumnOrder(['1:1', '5:4', '4:5', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '21:9', '4:1', '1:4', '8:1', '1:8']),
+        ['1:1', '21:9', '5:4', '4:5', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '4:1', '1:4', '8:1', '1:8'],
+    );
+    assert.deepEqual(
+        aspectColumnOrder(['1:1', '2:3', '3:2', '3:4', '4:3', '9:16', '16:9']),
+        ['1:1', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16'],
+        '7-set: the square column keeps a single tile',
+    );
+    assert.match(css2, /grid-auto-flow:\s*column/);
+    assert.match(css2, /grid-template-rows:\s*repeat\(2,\s*1fr\)/);
+    assert.match(css2, /\.uris-aspect-tile\s*\{[^}]*width:\s*54px/);
+    assert.doesNotMatch(css2, /grid-column:\s*span/);
+    assert.doesNotMatch(markup, /uris-aspect-tile-span2|uris-aspect-tile-wide/);
+    // Mobile reflow: ≤480px → 2 columns, pairs side by side.
+    assert.match(css2, /@media \(max-width: 480px\)[\s\S]*?\.uris-aspect-picker\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*1fr\)/);
     // Mini shape previews scale with the ratio (16:9 → 46×26).
     assert.match(markup, /data-value="16:9"[\s\S]{0,180}style="width:46px;height:26px"/);
     // Regression: the author display:grid rule defeats the UA [hidden] rule,

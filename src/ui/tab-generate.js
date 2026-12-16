@@ -65,6 +65,7 @@ export {
     qualityOptionsFor,
     aspectOptionsFor,
     aspectParamMarkup,
+    aspectColumnOrder,
     sizeOptionsFor,
     renderModelSelectMarkup,
     composeEffectiveParams,

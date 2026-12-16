@@ -324,15 +324,34 @@ export function aspectShapeStyleFor(value) {
  * @param {string[]|null} [manifestRatios]
  * @returns {string} html
  */
+// Column pairs for the picker grid (2 rows, column flow): [top, bottom].
+// Pairs keep landscape over its portrait counterpart; the square heads
+// column 1 with 21:9 beneath it. A missing half simply drops out.
+const ASPECT_COLUMN_PAIRS = [
+    ['1:1', '21:9'], ['5:4', '4:5'], ['4:3', '3:4'], ['3:2', '2:3'],
+    ['16:9', '9:16'], ['4:1', '1:4'], ['8:1', '1:8'],
+];
+
+/** Reorder the supported set into the column-pair fill order. */
+export function aspectColumnOrder(values) {
+    const set = new Set(values);
+    const ordered = [];
+    for (const [top, bottom] of ASPECT_COLUMN_PAIRS) {
+        if (set.has(top)) ordered.push(top);
+        if (set.has(bottom)) ordered.push(bottom);
+    }
+    for (const value of values) if (!ordered.includes(value)) ordered.push(value);
+    return ordered;
+}
+
 export function aspectParamMarkup(modelId, current = '', manifestRatios = null) {
-    const values = supportedAspectRatiosFor(modelId, manifestRatios);
+    const values = aspectColumnOrder(supportedAspectRatiosFor(modelId, manifestRatios));
     const fallback = values.includes('1:1') ? '1:1' : values[0];
     const known = values.includes(current) ? current : fallback;
-    // 4-column grid without broken pairs: 1:1 always spans two (horizontal
-    // tile), 21:9 joins it in the full 14-set — 16 units fill four clean rows.
-    const span2 = value => value === '1:1' || (value === '21:9' && values.length === 14);
+    // Column-pair grid (2 rows, grid-auto-flow: column): each column holds a
+    // landscape/portrait pair, uniform tile sizes everywhere.
     const tiles = values.map(value =>
-        `<button type="button" class="uris-aspect-tile${span2(value) ? ' uris-aspect-tile-span2' : ''}${value === '1:1' ? ' uris-aspect-tile-wide' : ''}${value === known ? ' uris-aspect-tile-active' : ''}" data-value="${value}" role="option" aria-selected="${value === known}">`
+        `<button type="button" class="uris-aspect-tile${value === known ? ' uris-aspect-tile-active' : ''}" data-value="${value}" role="option" aria-selected="${value === known}">`
         + `<span class="uris-aspect-tile-icon"><span class="uris-aspect-shape" style="${aspectShapeStyleFor(value)}"></span></span>`
         + `<span class="uris-aspect-tile-label">${value}</span></button>`).join('');
     return `<span class="uris-param uris-aspect-param"><span class="uris-param-label">Стороны</span>`
