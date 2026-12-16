@@ -65,9 +65,9 @@ test('openai-images sends JSON generations and normalizes URL results', async ()
 });
 
 // ── Resolution tier arithmetic on manifest-less GPT gateways (handoff §5.1) ──
-// gpt-image-2+ без манифеста: тир «Размер» масштабирует long side ÷16-арифметики
-// (1K→1536, 2K→2048, 4K→бокс ≤3840×2160); 8K/512 без манифеста не выражаются —
-// канвас остаётся в классе 1K + честный варнинг ДО генерации.
+// Manifest-less gpt-image-2+: the tier scales the ÷16 arithmetic long side
+// (1K→1536, 2K→2048, 4K→the ≤3840×2160 box); 8K/512 are not expressible
+// without a manifest — the canvas stays 1K-class with a pre-send warning.
 
 test('openai-images scales the manifest-less gpt-image-2 canvas by the resolution tier', async () => {
   const gen = request => {
@@ -95,18 +95,18 @@ test('openai-images scales the manifest-less gpt-image-2 canvas by the resolutio
     const payload = JSON.parse(transport.calls[0].options.body);
     const label = `${request.aspectRatio}@${request.imageSize}`;
     assert.equal(payload.size, expectedSize, label);
-    assert.equal(payload.resolution, undefined, `${label}: арифметика не шлёт поле resolution`);
+    assert.equal(payload.resolution, undefined, `${label}: arithmetic must not send the resolution field`);
     assert.equal(result.expectedMegapixels, expectedMp, label);
     assert.deepEqual(result.warnings, [], label);
   }
-  // 8K/512 без манифеста не выражаются: канвас 1K-класса + варнинг до списания.
+  // 8K/512 without a manifest: 1K-class canvas plus a pre-send warning.
   for (const imageSize of ['8K', '512']) {
     const { transport, promise } = gen({ aspectRatio: '16:9', imageSize });
     const result = await promise;
     assert.equal(JSON.parse(transport.calls[0].options.body).size, '1536x864', imageSize);
     assert.ok(result.warnings.some(w => w.feature === 'Размер' && w.details.includes(imageSize)), imageSize);
   }
-  // Не-arbitrary модель без манифеста: тир не выражаем — статичный слот + варнинг.
+  // Non-arbitrary model without a manifest: tier not expressible — static slot plus warning.
   const legacyTransport = makeTransport(jsonResponse({ data: [{ url: 'https://cdn.example/r.png' }] }));
   const legacyResult = await invokeImageProvider({
     endpoint: 'https://api.example/v1', apiKey: 'secret', connection: { timeoutMs: 4100 },
@@ -127,8 +127,8 @@ test('openai-images keeps the manifest in charge: NanoGpt gpt-image tier rides t
     request: { prompt: 'x', aspectRatio: '16:9', imageSize: '2K', quality: 'auto', references: [] }, transport,
   });
   const payload = JSON.parse(transport.calls[0].options.body);
-  // Манифест ведёт поле тира (resolution:'2k'); WxH-списка в манифесте нет —
-  // арифметика даёт канвас, когерентный тиру, а не противоречащий полю 1K.
+  // The manifest drives the tier field (resolution:'2k'); no WxH list in the
+  // manifest — the arithmetic yields a tier-coherent canvas, not a 1K one.
   assert.equal(payload.resolution, '2k');
   assert.equal(payload.size, '2048x1152');
   assert.equal(result.expectedMegapixels, undefined);

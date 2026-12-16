@@ -101,16 +101,16 @@ test('resolutionShortfall: таблица порогов тиров (пункт 
     assert.equal(resolutionShortfall(0, 100, '4K'), null);
 });
 
-test('resolutionShortfall: expectedMegapixels (арифметика тира) замещает статичный порог', async () => {
+test('resolutionShortfall: expectedMegapixels (tier arithmetic) replaces the static bar', async () => {
     const { resolutionShortfall } = await import('../src/image-dimensions.js');
-    // 4K-портретная арифметика gpt-image (1216×2160 = 2.63 МП) ниже старой
-    // статичной планки 6.0 МП — без expectedMegapixels это ложный «недобор».
+    // The 4K portrait arithmetic (1216×2160 = 2.63 MP) sits below the legacy
+    // static 6.0 MP bar — without expectedMegapixels this would false-positive.
     assert.equal(resolutionShortfall(1216, 2160, '4K', { expectedMegapixels: 1216 * 2160 / 1e6 }), null);
-    // Существенно меньше обещанного канваса (≥20% недобор) → порог 0.8 × expected.
+    // Well below the promised canvas (≥20% short) → threshold 0.8 × expected.
     const shortfall = resolutionShortfall(1024, 1024, '4K', { expectedMegapixels: 1216 * 2160 / 1e6 });
-    assert.ok(shortfall, 'недобор относительно обещанной площади');
+    assert.ok(shortfall, 'shortfall against the promised area');
     assert.ok(Math.abs(shortfall.minMegapixels - 0.8 * 1216 * 2160 / 1e6) < 1e-9);
-    // Битое/отсутствующее expectedMegapixels → статичная таблица.
+    // Broken/missing expectedMegapixels → static table.
     assert.deepEqual(
         resolutionShortfall(1024, 1024, '4K', { expectedMegapixels: 0 }),
         { tier: '4K', megapixels: 1024 * 1024 / 1e6, minMegapixels: 6.0 },

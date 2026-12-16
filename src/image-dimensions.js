@@ -44,8 +44,8 @@ const RESOLUTION_TIER_MIN_MP = new Map([
     ['4K', 6.0],  // реальные 4K-слоты ≈ 16 МП; консервативный порог
 ]);
 
-// Допуск для арифметики тира: фактический канвас должен накрыть ≥80% обещанной
-// площади (лёгкий кламп апстрима — не недобор; ровно половина — да).
+// Tier-arithmetic tolerance: the actual canvas must cover ≥80% of the promised
+// area (a light upstream clamp is not a downgrade; half of it is).
 const EXPECTED_CANVAS_FACTOR = 0.8;
 
 /**

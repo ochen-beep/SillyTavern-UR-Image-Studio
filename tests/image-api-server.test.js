@@ -129,11 +129,11 @@ test('resolution shortfall (пункт 1.2): 4K запрос → 1 МП выда
     const originalCreateImageBitmap = globalThis.createImageBitmap;
     globalThis.createImageBitmap = async () => ({ width: 1024, height: 1024, close() {} });
     try {
-        // gpt-image-2 без манифеста: тир 4K выразим арифметикой (3840×2160,
-        // 8.29 МП) → pre-send варнинга нет, пост-чек судит выдачу 1024×1024
-        // (1.05 МП) по expectedMegapixels — недобор, событие записано.
-        // Как и карточка, меняем ОБА поля: model (schema-v2, приоритет диспетча)
-        // и selectedRoute (легаси-проекция).
+        // Manifest-less gpt-image-2: the 4K tier IS expressible by the
+        // arithmetic (3840×2160, 8.29 MP) → no pre-send warning; the post-check
+        // judges the 1024×1024 (1.05 MP) output by expectedMegapixels.
+        // Like the card does, patch BOTH fields: model (schema-v2, dispatch
+        // priority) and selectedRoute (legacy projection).
         const patch = { ...connection().selectedRoute, modelId: 'gpt-image-2' };
         await updateConnection('browser-image', {
             selectedRoute: patch,
@@ -162,9 +162,9 @@ test('resolution shortfall: 2K запрос → 4.23 МП выдача: тир �
     globalThis.createImageBitmap = async () => ({ width: 2752, height: 1536, close() {} });
     try {
         const result = await generateImageRequest('browser-image', request({ requestId: 'req_shortfall_ok_0001', imageSize: '2K', aspectRatio: '16:9' }));
-        // gpt-image-1 без манифеста: тир 2K не выражается — варнинг ДО отправки
-        // (анти-тихое-дропление), но выдача 4.23 МП ≥ статичного минимума 2K —
-        // пост-чек shortfall не добавляет второго предупреждения.
+        // Manifest-less gpt-image-1: the 2K tier is not expressible — pre-send
+        // warning (anti-silent-drop); the 4.23 MP output clears the static 2K
+        // bar, so the post-check adds no second warning.
         assert.equal((result.warnings || []).some(item => item?.feature === 'Размер' && /не выражается/.test(item.details)), true);
         assert.equal(listDiagnosticEvents().some(item => item.event === 'resolution-shortfall'), false);
     } finally {
