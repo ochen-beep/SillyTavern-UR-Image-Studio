@@ -44,20 +44,36 @@ const RESOLUTION_TIER_MIN_MP = new Map([
     ['4K', 6.0],  // реальные 4K-слоты ≈ 16 МП; консервативный порог
 ]);
 
+// Допуск для арифметики тира: фактический канвас должен накрыть ≥80% обещанной
+// площади (лёгкий кламп апстрима — не недобор; ровно половина — да).
+const EXPECTED_CANVAS_FACTOR = 0.8;
+
 /**
  * Detect a silent resolution downgrade: the returned pixel count is below the
  * requested tier's expected minimum. Pure; null when there is nothing to
  * judge (unknown dimensions, unknown/absent tier) or the area is in range.
  *
+ * `options.expectedMegapixels` — the area the adapter's tier arithmetic
+ * promised (manifest-less gpt-image-2+). When positive and finite it REPLACES
+ * the static landscape-shaped prior: the expectation scales with the
+ * requested aspect, so a 4K portrait (1216×2160 = 2.63 МП) is not a false
+ * "downgrade" against the static 6.0 МП bar, while a real downgrade (e.g.
+ * 1024×1024 for a promised 2.63 МП canvas) still is — judged at 80% of it.
+ *
  * @param {number|null|undefined} width
  * @param {number|null|undefined} height
  * @param {string|null|undefined} imageSize requested tier ('1K'|'2K'|'4K')
+ * @param {{expectedMegapixels?:number|null}} [options]
  * @returns {{tier:string, megapixels:number, minMegapixels:number}|null}
  */
-export function resolutionShortfall(width, height, imageSize) {
+export function resolutionShortfall(width, height, imageSize, options = {}) {
     if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
     const tier = String(imageSize ?? '').trim().toUpperCase();
-    const minMegapixels = RESOLUTION_TIER_MIN_MP.get(tier);
+    if (!tier) return null;
+    const expected = Number(options?.expectedMegapixels);
+    const minMegapixels = Number.isFinite(expected) && expected > 0
+        ? expected * EXPECTED_CANVAS_FACTOR
+        : RESOLUTION_TIER_MIN_MP.get(tier);
     if (!minMegapixels) return null;
     const megapixels = (width * height) / 1_000_000;
     if (megapixels >= minMegapixels) return null;

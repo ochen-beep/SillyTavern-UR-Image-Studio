@@ -44,7 +44,7 @@ const baseFetch = (url, options = {}) => {
 };
 globalThis.fetch = baseFetch;
 
-const { createConnection, setConnectionApiKey } = await import('../src/connection-store.js');
+const { createConnection, setConnectionApiKey, updateConnection } = await import('../src/connection-store.js');
 const { listPendingBrowserRequests, getPendingBrowserRequest, getPendingBrowserRequestStatus, discardPendingBrowserRequest, clearPendingBrowserRequests } = await import('../src/browser-image-recovery.js');
 // These cases only ever assert browser-path records, so they read through the
 // browser-owned reader rather than the legacy cross-kind one.
@@ -129,9 +129,20 @@ test('resolution shortfall (пункт 1.2): 4K запрос → 1 МП выда
     const originalCreateImageBitmap = globalThis.createImageBitmap;
     globalThis.createImageBitmap = async () => ({ width: 1024, height: 1024, close() {} });
     try {
+        // gpt-image-2 без манифеста: тир 4K выразим арифметикой (3840×2160,
+        // 8.29 МП) → pre-send варнинга нет, пост-чек судит выдачу 1024×1024
+        // (1.05 МП) по expectedMegapixels — недобор, событие записано.
+        // Как и карточка, меняем ОБА поля: model (schema-v2, приоритет диспетча)
+        // и selectedRoute (легаси-проекция).
+        const patch = { ...connection().selectedRoute, modelId: 'gpt-image-2' };
+        await updateConnection('browser-image', {
+            selectedRoute: patch,
+            model: { id: 'gpt-image-2', source: 'manual' },
+        });
         const result = await generateImageRequest('browser-image', request({ requestId: 'req_shortfall_4k_0001', imageSize: '4K' }));
-        const warning = (result.warnings || []).find(item => item?.feature === 'Размер');
-        assert.ok(warning, 'варнинг «Размер» отсутствует');
+        assert.equal((result.warnings || []).some(item => item?.feature === 'Размер' && /не выражается/.test(item.details)), false);
+        const warning = (result.warnings || []).find(item => item?.feature === 'Размер' && /вернула/.test(item.details));
+        assert.ok(warning, 'пост-чек варнинг «Размер» отсутствует');
         assert.match(warning.details, /4K/);
         assert.match(warning.details, /1024×1024/);
         const event = listDiagnosticEvents().find(item => item.event === 'resolution-shortfall');
@@ -145,13 +156,16 @@ test('resolution shortfall (пункт 1.2): 4K запрос → 1 МП выда
     }
 });
 
-test('resolution shortfall: 2K запрос → 4.23 МП выдача без варнинга', async () => {
+test('resolution shortfall: 2K запрос → 4.23 МП выдача: тир предупреждён до отправки, пост-чек недобора нет', async () => {
     resetDiagnosticEventsForTests();
     const originalCreateImageBitmap = globalThis.createImageBitmap;
     globalThis.createImageBitmap = async () => ({ width: 2752, height: 1536, close() {} });
     try {
         const result = await generateImageRequest('browser-image', request({ requestId: 'req_shortfall_ok_0001', imageSize: '2K', aspectRatio: '16:9' }));
-        assert.equal((result.warnings || []).some(item => item?.feature === 'Размер'), false);
+        // gpt-image-1 без манифеста: тир 2K не выражается — варнинг ДО отправки
+        // (анти-тихое-дропление), но выдача 4.23 МП ≥ статичного минимума 2K —
+        // пост-чек shortfall не добавляет второго предупреждения.
+        assert.equal((result.warnings || []).some(item => item?.feature === 'Размер' && /не выражается/.test(item.details)), true);
         assert.equal(listDiagnosticEvents().some(item => item.event === 'resolution-shortfall'), false);
     } finally {
         if (originalCreateImageBitmap) globalThis.createImageBitmap = originalCreateImageBitmap;

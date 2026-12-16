@@ -76,16 +76,53 @@ const ARBITRARY_IMAGE_MODEL = /(^|\/)gpt-image-[2-9]/i;
 // Ultra aspects sit outside 1:3..3:1 — the static portrait/landscape slot
 // beats sending nothing (the shared ASPECT_SIZES has no keys for them).
 const ULTRA_STATIC_SLOT = { '1:4': '1024x1536', '1:8': '1024x1536', '4:1': '1536x1024', '8:1': '1536x1024' };
-function exactWxHSize(aspect) {
+
+// Resolution tier («Размер» preset) for gateways without a manifest: scale the
+// arithmetic long side instead of dropping the tier silently (handoff §5.1 —
+// "16:9+4K" on elysium/DDT must not stay 1K-class). The canvas box is
+// ≤3840×2160 (OpenAI reference, 2026-12), so the 4K long side is width-limited
+// in landscape and height-limited (2160) in portrait; 8K/512 and unknown tiers
+// are not expressible without a manifest → 1K-class canvas + paramWarning.
+const TIER_LONG_SIDE = new Map([['1K', 1536], ['2K', 2048], ['4K', 3840]]);
+const TIER_BOX_MAX_HEIGHT = 2160;
+
+function requestedTier(request) {
+  const tier = typeof request?.imageSize === 'string' ? request.imageSize.trim().toUpperCase() : '';
+  return TIER_LONG_SIDE.has(tier) ? tier : null;
+}
+
+/** Whether the tier can reach the wire for this model without a manifest. */
+function tierExpressible(route, tier) {
+  const upper = String(tier || '').trim().toUpperCase();
+  if (!upper || upper === '1K') return true;
+  return ARBITRARY_IMAGE_MODEL.test(String(route?.modelId || '')) && TIER_LONG_SIDE.has(upper);
+}
+
+function exactWxHSize(aspect, tier = null) {
   const match = /^(\d{1,4}):(\d{1,4})$/.exec(String(aspect || '').trim());
   if (!match) return null;
   const ratio = Number(match[1]) / Number(match[2]);
   if (!Number.isFinite(ratio) || ratio <= 0 || ratio > 3 || ratio < 1 / 3) return null;
-  if (ratio === 1) return '1024x1024';
   const quantize = value => Math.round(value / 16) * 16;
-  const width = ratio > 1 ? 1536 : quantize(1536 * ratio);
-  const height = ratio > 1 ? quantize(1536 / ratio) : 1536;
-  return `${width}x${height}`;
+  // 1K (and no tier) keeps the shipped square baseline 1024x1024; higher
+  // tiers scale it, clamped by the canvas box (2160 = 135×16).
+  if (ratio === 1) {
+    if (!tier || tier === '1K') return '1024x1024';
+    const side = quantize(Math.min(TIER_LONG_SIDE.get(tier), TIER_BOX_MAX_HEIGHT));
+    return `${side}x${side}`;
+  }
+  const longSide = tier ? TIER_LONG_SIDE.get(tier) : 1536;
+  if (ratio > 1) {
+    let width = longSide;
+    let height = quantize(longSide / ratio);
+    if (height > TIER_BOX_MAX_HEIGHT) {
+      height = TIER_BOX_MAX_HEIGHT;
+      width = quantize(TIER_BOX_MAX_HEIGHT * ratio);
+    }
+    return `${width}x${height}`;
+  }
+  const height = Math.min(longSide, TIER_BOX_MAX_HEIGHT);
+  return `${quantize(height * ratio)}x${height}`;
 }
 
 /**
@@ -113,11 +150,12 @@ function generationUrl(endpoint) { return `${resolveEndpoint(DESCRIPTOR, endpoin
 function editUrl(endpoint) { return `${resolveEndpoint(DESCRIPTOR, endpoint)}${DESCRIPTOR.endpoint.editPath}`; }
 function modelsUrl(endpoint) { return `${resolveEndpoint(DESCRIPTOR, endpoint)}${DESCRIPTOR.endpoint.modelsPath}`; }
 
-function sizesForRoute(route) {
+function sizesForRoute(route, request = null) {
   if (isDalleModel(route)) return ASPECT_SIZES_DALLE;
   if (ARBITRARY_IMAGE_MODEL.test(String(route?.modelId || ''))) {
     const table = new Map();
-    for (const aspect of VALID_ASPECT_RATIOS) table.set(aspect, exactWxHSize(aspect) ?? ASPECT_SIZES.get(aspect) ?? ULTRA_STATIC_SLOT[aspect]);
+    const tier = requestedTier(request);
+    for (const aspect of VALID_ASPECT_RATIOS) table.set(aspect, exactWxHSize(aspect, tier) ?? ASPECT_SIZES.get(aspect) ?? ULTRA_STATIC_SLOT[aspect]);
     return table;
   }
   return ASPECT_SIZES;
@@ -125,7 +163,7 @@ function sizesForRoute(route) {
 
 /** Manifest-first wire geometry for the requested aspect ratio. */
 function wireGeometry(route, request) {
-  return resolveWireGeometry({ route, aspectRatio: request?.aspectRatio, fallbackTable: sizesForRoute(route) });
+  return resolveWireGeometry({ route, aspectRatio: request?.aspectRatio, fallbackTable: sizesForRoute(route, request) });
 }
 
 // Resolution tier («Размер» preset: 512/1K/2K/4K/8K) travels only when the
@@ -153,6 +191,30 @@ function manifestSpeaksResolution(route) {
   const declared = Array.isArray(capabilities.imageSizes) ? capabilities.imageSizes : [];
   return params.includes('resolution') || params.includes('resolutions')
     || declared.some(value => /^\d+(\.\d+)?k$/i.test(String(value)));
+}
+
+/** Whether the route carries ANY geometry manifest (capable of governing tiers). */
+function hasGeometryManifest(route) {
+  const capabilities = route?.capabilities || {};
+  return (Array.isArray(capabilities.supportedParameters) && capabilities.supportedParameters.length > 0)
+    || (Array.isArray(capabilities.imageSizes) && capabilities.imageSizes.length > 0);
+}
+
+/**
+ * Megapixels the manifest-less tier arithmetic promises (null otherwise).
+ * image-api.js feeds it into resolutionShortfall so a 4K portrait
+ * (1216x2160 = 2.63 МП, below the legacy static 6.0 МП bar) is judged against
+ * what the arithmetic actually sent instead of a landscape-shaped prior.
+ */
+function expectedMegapixelsFor(route, request) {
+  if (!ARBITRARY_IMAGE_MODEL.test(String(route?.modelId || ''))) return null;
+  if (manifestSpeaksResolution(route)) return null;
+  const geometry = wireGeometry(route, request);
+  if (geometry.param !== 'size') return null;
+  const [width, height] = String(geometry.value || '').split('x').map(Number);
+  return Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
+    ? (width * height) / 1_000_000
+    : null;
 }
 
 function generationBody(route, request, geometry = wireGeometry(route, request), extraBody = null) {
@@ -431,7 +493,14 @@ async function dispatchEditWithDialectChain({ endpoint, route, request, referenc
     if (!diagnostic?.connId) return;
     noteEditDialectOutcome({ connId: diagnostic.connId, endpoint, dialect, ok, rejectKind }).catch(() => {});
   };
-  const readParsed = async response => ({ ...parse(await readJsonResponse(response, 'OpenAI Images', authProfileFor(route?.generationContract))), warnings: paramWarnings(route, request) });
+  const readParsed = async response => {
+    const expectedMegapixels = expectedMegapixelsFor(route, request);
+    return {
+      ...parse(await readJsonResponse(response, 'OpenAI Images', authProfileFor(route?.generationContract))),
+      warnings: paramWarnings(route, request),
+      ...(expectedMegapixels ? { expectedMegapixels } : {}),
+    };
+  };
   // Free key check: GET /models through the same proxy delivery. Needed only
   // for a 400 on the proxied leg: direct 401/403 are filtered by
   // isDialectCandidate, while a 400 under the proxy is either an honest
@@ -572,6 +641,9 @@ function paramWarnings(route, request) {
   if (request?.imageSize && resolutionTier(route, request) === undefined && manifestSpeaksResolution(route)) {
     warnings.push({ feature: 'Размер', details: `размер ${request.imageSize} не поддерживается этой моделью — параметр опущен.` });
   }
+  if (request?.imageSize && !manifestSpeaksResolution(route) && !hasGeometryManifest(route) && !tierExpressible(route, request.imageSize)) {
+    warnings.push({ feature: 'Размер', details: `тир ${request.imageSize} без манифеста не выражается (арифметика поддерживает 1K/2K/4K) — геометрия осталась в классе 1K` });
+  }
   if (request?.quality && request.quality !== 'auto' && wireQuality(route, request.quality) === undefined) {
     warnings.push({ feature: 'Quality', details: `значение «${request.quality}» не поддерживается этой моделью — параметр опущен` });
   }
@@ -606,5 +678,10 @@ export async function generateOpenAIImage(input) {
   const geometry = wireGeometry(route, request);
   const payload = generationBody(route, request, geometry, connection?.extraBody);
   const response = await transport.requestJson(generationUrl(endpoint), diagnosticRequestOptions({ method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal }, diagnostic, { bodyKind: 'json', parameterSource: geometry.source, wireFields: ['model', 'prompt', 'n', ...(payload.size ? ['size'] : []), ...(payload.aspect_ratio ? ['aspect_ratio'] : []), ...(payload.resolution ? ['resolution'] : []), ...(payload.quality ? ['quality'] : [])] }), route, connection.timeoutMs);
-  return { ...parse(await readJsonResponse(response, 'OpenAI Images', authProfileFor(route?.generationContract))), warnings: paramWarnings(route, request) };
+  const expectedMegapixels = expectedMegapixelsFor(route, request);
+  return {
+    ...parse(await readJsonResponse(response, 'OpenAI Images', authProfileFor(route?.generationContract))),
+    warnings: paramWarnings(route, request),
+    ...(expectedMegapixels ? { expectedMegapixels } : {}),
+  };
 }

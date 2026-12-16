@@ -362,7 +362,7 @@ export async function generateImageRequest(imageConnId, request, onStatus, signa
         // Если адаптер уже предупредил, что тир не поддержан и не ушёл на провод
         // (provider-warning с feature: 'Размер'), факт «параметра не было»
         // озвучен — дублировать факт «параметр проигнорирован» не нужно.
-        const sizeShortfall = resolutionShortfall(outWidth, outHeight, snapshot.imageSize);
+        const sizeShortfall = resolutionShortfall(outWidth, outHeight, snapshot.imageSize, { expectedMegapixels: result?.expectedMegapixels || null });
         const alreadyWarnedAboutSize = Array.isArray(result?.warnings) && result.warnings.some(item => item?.feature === 'Размер');
         if (sizeShortfall && !alreadyWarnedAboutSize) {
             result.warnings = [...(Array.isArray(result?.warnings) ? result.warnings : []), {
