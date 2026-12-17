@@ -40,8 +40,10 @@ export async function generateOpenRouterImage(input) {
     model: route.modelId, prompt: String(request?.prompt || ''), n: 1,
     ...(typeof providerTag === 'string' && providerTag ? { provider: { only: [providerTag], allow_fallbacks: false } } : {}),
     ...(typeof request?.imageSize === 'string' && supportsValue('resolution', request.imageSize, 'imageSizes') ? { resolution: request.imageSize } : {}),
+    ...(typeof request?.imageSize === 'string' && request.imageSize.trim() && supports('size') && !supportsValue('resolution', request.imageSize, 'imageSizes') ? { size: request.imageSize } : {}),
     ...(typeof request?.aspectRatio === 'string' && supportsValue('aspect_ratio', request.aspectRatio, 'aspectRatios') ? { aspect_ratio: request.aspectRatio } : {}),
     ...(typeof request?.quality === 'string' && supportsValue('quality', request.quality, 'qualityValues') ? { quality: request.quality } : {}),
+    ...(Number.isSafeInteger(request?.seed) && request.seed >= 0 && supports('seed') ? { seed: request.seed } : {}),
     ...(references.length ? { input_references: references.map(({ dataUrl }) => ({ type: 'image_url', image_url: { url: dataUrl } })) } : {}),
   };
   const encodedReferences = payload.input_references?.length || 0;
@@ -56,8 +58,10 @@ export async function generateOpenRouterImage(input) {
     refs: (request?.references || []).map(summarizeReference),
     parameters: {
       resolution: payload.resolution || null,
+      size: payload.size || null,
       aspect_ratio: payload.aspect_ratio || null,
       quality: payload.quality || null,
+      seed: payload.seed ?? null,
     },
   });
   const response = await transport.requestJson(`${resolveEndpoint(DESCRIPTOR, endpoint)}${DESCRIPTOR.endpoint.generationPath}`, diagnosticRequestOptions({

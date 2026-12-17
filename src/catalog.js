@@ -49,6 +49,18 @@ export function buildNanoGptImageModelsUrl(endpoint) {
     return url;
 }
 
+/** OpenRouter image catalog URL: same base family as NanoGPT's builder. */
+export function buildOpenRouterImagesModelsUrl(endpoint) {
+    const url = new URL(text(endpoint));
+    let path = url.pathname.replace(/\/+$/, '');
+    // The official origin, /v1 and /api/v1 pastes all land on the image catalog.
+    path = path.replace(/(?:\/api)?\/v1$/i, '');
+    url.pathname = `${path}/api/v1/images/models`.replace(/\/+/g, '/');
+    url.search = '';
+    url.hash = '';
+    return url;
+}
+
 function naisteraUrl(endpoint, suffix) {
     const url = new URL(text(endpoint));
     let path = url.pathname.replace(/\/+$/, '');

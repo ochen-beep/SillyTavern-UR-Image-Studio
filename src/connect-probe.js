@@ -15,7 +15,7 @@
  * Never throws for unreachable-but-classified outcomes; throws one aggregated
  * error only when every candidate × auth attempt failed.
  */
-import { catalogRequest, buildVersionedUrl, buildPollinationsModelsUrl, buildNaisteraModelsUrl, buildNanoGptImageModelsUrl } from './catalog.js';
+import { catalogRequest, buildVersionedUrl, buildPollinationsModelsUrl, buildNaisteraModelsUrl, buildNanoGptImageModelsUrl, buildOpenRouterImagesModelsUrl } from './catalog.js';
 import { proxiedFetch as defaultProxiedFetch } from './proxy.js';
 import { validatePollinationsToken } from './providers/image-pollinations.js';
 import { validateNaisteraToken } from './providers/image-naistera.js';
@@ -50,6 +50,11 @@ function endpointHostname(endpoint) {
 function isNanoGptEndpoint(endpoint) {
     const hostname = endpointHostname(endpoint);
     return hostname === 'nano-gpt.com' || hostname === 'www.nano-gpt.com';
+}
+
+function isOpenRouterEndpoint(endpoint) {
+    const hostname = endpointHostname(endpoint);
+    return hostname === 'openrouter.ai' || hostname.endsWith('.openrouter.ai');
 }
 
 function diagnosticCatalogUrl(value) {
@@ -315,6 +320,35 @@ async function runProbeConnection(input = {}) {
             catalogUrl: diagnosticCatalogUrl(url),
             metadataCount: result.entries.length,
             ...(payload?.salvaged === true ? { partial: true } : {}),
+            checkedAt: new Date().toISOString(),
+        };
+    }
+    if (isOpenRouterEndpoint(endpointText)) {
+        // The generic /v1/models answers with chat models and no manifests, so
+        // the image catalog (/api/v1/images/models) is the only useful probe
+        // target here. It is public: a successful read proves reachability,
+        // never that the key can generate (generationUnverified, precedent
+        // pollinations). Without a VPN openrouter.ai answers 403 — say so in
+        // the error instead of a bare HTTP status.
+        const url = buildOpenRouterImagesModelsUrl(endpointText);
+        const { payload, delivery } = await fetchCatalogPayload({
+            url, apiKey, timeoutMs, signal, corsMode, fetcher, proxiedFetch,
+            headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+            errorPrefix: 'Не удалось получить image-каталог OpenRouter — openrouter.ai может блокировать этот IP (попробуйте VPN)',
+        });
+        const result = normalizeModelCatalog(payload, { source: 'openrouter-image-models', provider: 'openrouter' });
+        if (!result.entries.length) throw new Error('OpenRouter returned an empty image model catalog.');
+        return {
+            apiShape: 'openrouter',
+            auth: 'bearer',
+            delivery,
+            modelIds: result.modelIds,
+            modelMetadata: result.entries,
+            catalogSource: 'openrouter-image-models',
+            catalogUrl: diagnosticCatalogUrl(url),
+            metadataCount: result.entries.length,
+            ...(payload?.salvaged === true ? { partial: true } : {}),
+            generationUnverified: true,
             checkedAt: new Date().toISOString(),
         };
     }

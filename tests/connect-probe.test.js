@@ -392,3 +392,65 @@ test('probe comfyui: сервер жив, но чекпойнтов нет — �
         error => /чекпойнтов не найдено/.test(error.message),
     );
 });
+
+// ── OpenRouter image catalog probe (2026-12-17) ──
+// The generic /v1/models answers with ~78 CHAT models and no manifests; the
+// image catalog hangs off /api/v1/images/models and carries per-model
+// supported_parameters (seed/size flags + resolution/aspect_ratio/quality
+// enums) for 68 image models. The catalog is public — a successful read does
+// NOT prove the key can generate, so generationUnverified stays true.
+
+test('probe: OpenRouter image catalog builder accepts origin, /v1 and /api/v1 bases', async () => {
+    const { buildOpenRouterImagesModelsUrl } = await import('../src/catalog.js');
+    for (const endpoint of ['https://openrouter.ai', 'https://openrouter.ai/v1', 'https://openrouter.ai/api/v1']) {
+        assert.equal(String(buildOpenRouterImagesModelsUrl(endpoint)), 'https://openrouter.ai/api/v1/images/models');
+    }
+});
+
+test('probe: OpenRouter host reads the image catalog with manifests, not the generic path', async () => {
+    const models = [
+        {
+            id: 'google/gemini-nano-banana-3',
+            supported_parameters: {
+                resolution: { type: 'enum', values: ['1K', '2K', '4K', '8K'] },
+                aspect_ratio: { type: 'enum', values: ['1:1', '16:9', '9:16'] },
+                seed: { type: 'integer' },
+                size: { type: 'string' },
+            },
+        },
+        { id: 'openai/gpt-image-2', supported_parameters: { quality: { type: 'enum', values: ['auto', 'high'] } } },
+    ];
+    const requests = [];
+    const outcome = await probeConnection({
+        endpoint: 'https://openrouter.ai/api/v1',
+        apiKey: 'or-key',
+        fetch: async (url, options) => {
+            requests.push({ url: String(url), auth: options?.headers?.Authorization });
+            return jsonResponse({ data: models });
+        },
+        proxiedFetch: async () => { throw new Error('proxy must not be called'); },
+    });
+    assert.deepEqual(requests, [{ url: 'https://openrouter.ai/api/v1/images/models', auth: 'Bearer or-key' }]);
+    assert.equal(outcome.apiShape, 'openrouter');
+    assert.equal(outcome.auth, 'bearer');
+    assert.equal(outcome.catalogSource, 'openrouter-image-models');
+    assert.equal(outcome.generationUnverified, true);
+    assert.deepEqual(outcome.modelIds, ['google/gemini-nano-banana-3', 'openai/gpt-image-2']);
+    const nb3 = outcome.modelMetadata.find(m => m.modelId === 'google/gemini-nano-banana-3');
+    assert.ok(nb3.supportedParameters.includes('seed'), 'seed flag lands in supportedParameters');
+    assert.ok(nb3.supportedParameters.includes('size'), 'size flag lands in supportedParameters');
+    assert.deepEqual(nb3.imageSizes, ['1k', '2k', '4k', '8k']);
+    assert.deepEqual(nb3.aspectRatios, ['1:1', '16:9', '9:16']);
+});
+
+test('probe: OpenRouter catalog failure hints at VPN/IP block', async () => {
+    await assert.rejects(
+        probeConnection({
+            endpoint: 'https://openrouter.ai',
+            apiKey: 'or-key',
+            fetch: async () => jsonResponse({ error: 'Forbidden' }, { ok: false, status: 403 }),
+            proxiedFetch: async () => jsonResponse({ error: 'Forbidden' }, { ok: false, status: 403 }),
+        }),
+        error => /VPN/i.test(error.message) && /403/.test(error.message),
+    );
+});

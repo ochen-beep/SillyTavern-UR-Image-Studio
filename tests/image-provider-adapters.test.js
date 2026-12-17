@@ -1139,6 +1139,30 @@ test('gemini-native: 2.5 generation has no size parameter, so imageSize is dropp
   assert.match(result.warnings[0].details, /не имеет параметра размера/);
 });
 
+// OpenRouter images: seed and size ride only when the model's manifest
+// declares them (supportedParameters flags — the live catalog exposes them
+// without value enums); 0 seed is a real value and must not be dropped.
+test('openrouter-images sends manifest-gated seed and size, drops them otherwise', async () => {
+  const gen = async (capabilities, request) => {
+    const transport = makeTransport(jsonResponse({ data: [{ b64_json: 'cG5n', media_type: 'image/png' }] }));
+    await invokeImageProvider({
+      endpoint: 'https://openrouter.ai/api/v1', apiKey: 'or-key',
+      connection: { timeoutMs: 4100 },
+      route: route('openrouter-images', 'google/gemini-nano-banana-3', { capabilities }),
+      request: { prompt: 'A lighthouse', aspectRatio: '1:1', ...request }, transport,
+    });
+    return JSON.parse(transport.calls[0].options.body);
+  };
+  const withBoth = await gen({ supportedParameters: ['seed', 'size', 'aspect_ratio'], references: 'unsupported' }, { seed: 5, imageSize: '1024x1024' });
+  assert.equal(withBoth.seed, 5);
+  assert.equal(withBoth.size, '1024x1024');
+  const zeroSeed = await gen({ supportedParameters: ['seed'], references: 'unsupported' }, { seed: 0 });
+  assert.equal(zeroSeed.seed, 0);
+  const withoutFlags = await gen({ supportedParameters: ['aspect_ratio'], references: 'unsupported' }, { seed: 5, imageSize: '1024x1024' });
+  assert.equal(withoutFlags.seed, undefined);
+  assert.equal(withoutFlags.size, undefined);
+});
+
 // ── request.seed (first-class, 2026-12-16) ──
 // OpenAI documents NO seed for /images/generations: without a manifest
 // declaring 'seed', a requested seed is dropped with a warning instead of
