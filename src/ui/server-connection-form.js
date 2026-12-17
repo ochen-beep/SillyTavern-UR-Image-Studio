@@ -374,6 +374,23 @@ export function validateServerConnectionDraft(draft, options = {}) {
     return draft;
 }
 
+/**
+ * Consume the key stash the pagehide guard left behind (see the P4 comment in
+ * bindServerConnectionForm): sync localStorage survives unload where the async
+ * IDB write does not, so the next bind reaps it and the caller persists it for
+ * real. One-shot — the stash is removed on read, a repeated bind is a no-op.
+ * @param {string|undefined} id connection id
+ * @param {{getItem: function, removeItem: function}|null} [storage] browser localStorage by default; injectable for tests
+ * @returns {string|null} the stashed key, or null when nothing was stashed
+ */
+export function consumeApiKeyBackup(id, storage = (typeof window !== 'undefined' ? window.localStorage : null)) {
+    if (!id || !storage?.getItem) return null;
+    const key = `uris_key_backup:${id}`;
+    const value = storage.getItem(key);
+    if (value) storage.removeItem(key);
+    return value || null;
+}
+
 export function bindServerConnectionForm(form, draft, dependencies = {}) {
     const update = dependencies.saveConnection || saveConnection;
     const remove = dependencies.deleteConnection || deleteConnection;
@@ -445,6 +462,49 @@ export function bindServerConnectionForm(form, draft, dependencies = {}) {
             input.addEventListener('input', onChange);
             input.addEventListener('change', onChange);
         }
+    }
+
+    // P4 (2026-12-17, live-caught): a reload landing inside the save debounce
+    // window lost the typed API key. Three narrow guards close it:
+    //   1. committing the key field (change = blur/Enter) persists the key
+    //      outright — the pending debounced save is absorbed into it;
+    //   2. pagehide stashes the still-unsaved key into localStorage
+    //      SYNCHRONOUSLY: the async doSave() fired at unload does not survive
+    //      page teardown (live-verified — the IDB write gets killed), while a
+    //      sync localStorage write is guaranteed to land;
+    //   3. the next form bind consumes the stash and persists the key for
+    //      real (async is safe outside unload). Typing itself still debounces:
+    //      a localforage write per keystroke is waste.
+    const flushPendingSave = () => {
+        if (!saveTimer) return;
+        if (draft.id && window?.localStorage?.setItem) {
+            try { window.localStorage.setItem(`uris_key_backup:${draft.id}`, draft.apiKey || ''); } catch { /* quota/private mode */ }
+        }
+        clearTimeout(saveTimer);
+        saveTimer = undefined;
+        void doSave();
+    };
+    form.querySelector('.uris-server-api-key')?.addEventListener('change', () => {
+        sync();
+        clearTimeout(saveTimer);
+        saveTimer = undefined;
+        void doSave();
+    });
+    window?.addEventListener?.('pagehide', flushPendingSave);
+    document.addEventListener?.('visibilitychange', () => {
+        // Backgrounding is not an unload: the async save reliably lands, no
+        // sync stash needed.
+        if (document.visibilityState === 'hidden') flushPendingSave();
+    });
+    const stash = consumeApiKeyBackup(draft.id);
+    if (stash && draft.id) {
+        draft.apiKey = stash;
+        void saveKey(draft.id, stash);
+        // The form rendered with the (lost) pre-stash state — mirror the
+        // restored key into the field without a rerender that would wipe any
+        // input the user already started.
+        const keyInput = form.querySelector('.uris-server-api-key');
+        if (keyInput && !keyInput.value) keyInput.value = stash;
     }
 
     form.querySelector('.uris-server-dialect')?.addEventListener('change', () => {

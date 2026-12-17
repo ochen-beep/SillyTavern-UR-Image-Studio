@@ -16,6 +16,7 @@ const {
     collectServerConnectionForm,
     renderServerConnectionForm,
     validateServerConnectionDraft,
+    consumeApiKeyBackup,
 } = await import('../src/ui/server-connection-form.js');
 const { state, defaultSettings } = await import('../src/core.js');
 
@@ -221,6 +222,41 @@ test('typing an API key auto-saves it to browser-local storage on debounce', asy
     form.querySelector('.uris-server-api-key').dispatchEvent({ type: 'input' });
     await flush(30);
     assert.deepEqual(keyWrites, [['browser-1', 'new-secret']]);
+});
+
+// P4 (2026-12-17, live-caught): a reload landing inside the 400ms debounce
+// window lost the typed key. Committing the field (change = blur/Enter) must
+// persist it immediately, with no second write trailing behind.
+test('consumeApiKeyBackup returns the stash once and removes it', () => {
+    const backing = new Map([['uris_key_backup:browser-1', 'sk-back']]);
+    const storage = {
+        getItem: k => backing.get(k) ?? null,
+        removeItem: k => backing.delete(k),
+    };
+    assert.equal(consumeApiKeyBackup('browser-1', storage), 'sk-back');
+    assert.equal(backing.size, 0, 'stash is consumed on read');
+    assert.equal(consumeApiKeyBackup('browser-1', storage), null, 'second bind is a no-op');
+    // no id / no storage / empty stash — all null, never a throw
+    assert.equal(consumeApiKeyBackup(undefined, storage), null);
+    assert.equal(consumeApiKeyBackup('browser-1', null), null);
+    assert.equal(consumeApiKeyBackup('browser-1', { getItem: () => null, removeItem: () => {} }), null);
+});
+
+test('committing the key field (change) persists it immediately, without the debounce window', async () => {
+    const draft = baseDraft({ apiKey: '' });
+    const form = mount(draft);
+    const keyWrites = [];
+    bindServerConnectionForm(form, draft, {
+        saveConnection: async input => input,
+        setConnectionApiKey: async (id, key) => { keyWrites.push([id, key]); },
+        rerender: () => {},
+        saveDebounceMs: 20,
+    });
+    form.querySelector('.uris-server-api-key').value = 'sk-live';
+    form.querySelector('.uris-server-api-key').dispatchEvent({ type: 'change' });
+    assert.deepEqual(keyWrites, [['browser-1', 'sk-live']], 'change saves the key without waiting for the debounce');
+    await flush(30);
+    assert.equal(keyWrites.length, 1, 'no second (debounced) write behind the immediate one');
 });
 
 test('clearing the API key field removes the browser-local key on debounce', async () => {
