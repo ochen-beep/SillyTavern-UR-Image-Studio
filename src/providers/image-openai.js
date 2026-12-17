@@ -270,21 +270,19 @@ function generationBody(route, request, geometry = wireGeometry(route, request),
   }, extraBody, EXTRA_BODY_KEYS);
 }
 
-// input_fidelity is documented ONLY for gpt-image-1. Sending it to any other
-// model can hard-fail the request before generation: observed 2026-08-06, one
-// strict gateway rejected `gpt-image-2` with HTTP 400 "The model
-// 'gpt-image-2' does not support the 'input_fidelity' parameter", while a
-// lenient gateway silently accepted it. The old
-// prefix match (gpt-image-*) assumed future gpt-image-N models would inherit
-// the parameter - gateways do not, so assume nothing: match exactly
-// gpt-image-1 (tolerating aggregator namespace prefixes like
-// "openai/gpt-image-1") and let every other model use the provider default.
-// This mirrors the server adapter's allowlist
-// (tests/server-openai-images.test.js, "unallowlisted models").
+// input_fidelity rides every gpt-image-N edit. History: a 2026-08-06 probe
+// saw one gateway reject `gpt-image-2` with HTTP 400 "does not support the
+// 'input_fidelity' parameter", so the match was pinned to gpt-image-1 — which
+// was retired 2026-10-23, leaving edits without fidelity control entirely.
+// Live re-test 2026-12-17 (elysium 2.6-flare AND ddtnew gpt-image-2, the same
+// model/gateway pair that rejected it): both accept input_fidelity=high with
+// HTTP 200 — the docs were right, the observation is stale. Aggregator
+// namespace prefixes ("openai/gpt-image-2.5-sunburst") still match; dall-e
+// does not.
 //
 // NOTE: this pattern gates input_fidelity ONLY. It must never decide the wire
 // protocol - see `editProtocol` below for why.
-const GPT_IMAGE_MODEL = /(^|\/)gpt-image-1$/i;
+const GPT_IMAGE_MODEL = /(^|\/)gpt-image-\d/i;
 
 /**
  * Choose the /images/edits dialect.

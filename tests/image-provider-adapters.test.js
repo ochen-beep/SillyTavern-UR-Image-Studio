@@ -246,9 +246,11 @@ test('openai-images multipart edit: reference filenames carry a proper extension
   assert.deepEqual(files.map(file => file.type), ['image/png', 'image/jpeg']);
 });
 
-test('openai-images sends input_fidelity for gpt-image-1 edits only', async () => {
-  // gpt-image-1 (incl. namespaced) keeps the documented fidelity parameter...
-  for (const modelId of ['gpt-image-1', 'openai/gpt-image-1']) {
+test('openai-images sends input_fidelity on every gpt-image-N edit, never dall-e', async () => {
+  // Family-wide since 2026-12-17 (live: elysium 2.6-flare and ddtnew
+  // gpt-image-2 — the pair that rejected it in 2026-08 — both accept
+  // input_fidelity=high). Aggregator prefixes still match.
+  for (const modelId of ['gpt-image-1', 'openai/gpt-image-1', 'gpt-image-2', 'openai/gpt-image-2', 'gpt-image-2-c', 'gpt-image-10']) {
     const transport = makeTransport(jsonResponse({ data: [{ b64_json: 'cmVzdWx0' }] }));
     await invokeImageProvider({
       endpoint: 'https://api.example', apiKey: 'secret', connection: {},
@@ -257,11 +259,8 @@ test('openai-images sends input_fidelity for gpt-image-1 edits only', async () =
     });
     assert.equal(transport.calls[0].options.body.get('input_fidelity'), 'high', modelId);
   }
-  // ...but gpt-image-2 must not get it: vendor.example rejects it with
-  // HTTP 400 "The model 'gpt-image-2' does not support the 'input_fidelity'
-  // parameter" (2026-08-06). Never send a parameter the model has not
-  // documented - a lenient gateway accepting it proves nothing.
-  for (const modelId of ['gpt-image-2', 'openai/gpt-image-2', 'gpt-image-2-c', 'gpt-image-10']) {
+  // dall-e has no fidelity knob — the parameter stays off.
+  for (const modelId of ['dall-e-3', 'dall-e-2']) {
     const transport = makeTransport(jsonResponse({ data: [{ b64_json: 'cmVzdWx0' }] }));
     await invokeImageProvider({
       endpoint: 'https://api.example', apiKey: 'secret', connection: {},
@@ -272,17 +271,17 @@ test('openai-images sends input_fidelity for gpt-image-1 edits only', async () =
   }
 });
 
-test('openai-images JSON edits omit input_fidelity for non-gpt-image-1 models', async () => {
+test('openai-images JSON edits omit input_fidelity for non-gpt-image families', async () => {
   const transport = makeTransport(jsonResponse({ data: [{ b64_json: 'cmVzdWx0' }] }));
   await invokeImageProvider({
     endpoint: 'https://api.example', apiKey: 'secret',
     connection: { editProtocol: 'json' },
-    route: route('openai-images', 'openai/gpt-image-2'),
+    route: route('openai-images', 'dall-e-3'),
     request: { prompt: 'Edit', references: [{ dataUrl: PNG }] }, transport,
   });
   const body = JSON.parse(transport.calls[0].options.body);
   assert.equal('input_fidelity' in body, false);
-  assert.equal(body.model, 'openai/gpt-image-2');
+  assert.equal(body.model, 'dall-e-3');
 });
 
 test('openai-images preserves captured no-resubmit metadata for JSON edits', async () => {
@@ -1190,6 +1189,27 @@ test('openai-images passes whitelisted extraBody complexity through to generatio
   assert.equal(await gen(undefined), undefined, 'no extraBody — no complexity on the wire');
 });
 
+
+// input_fidelity is family-wide for gpt-image (live 2026-12-17: accepted on
+// elysium 2.6-flare AND ddtnew gpt-image-2 — the same model/gateway pair that
+// rejected it with HTTP 400 in 2026-08; the observation is stale, the docs
+// were right). dall-e keeps no fidelity knob.
+test('input_fidelity rides every gpt-image-N edit, never dall-e', async () => {
+  const gen = async model => {
+    const transport = makeTransport(jsonResponse({ data: [{ b64_json: 'cG5n' }] }));
+    await invokeImageProvider({
+      endpoint: 'https://api.example/v1', apiKey: 'secret',
+      connection: { timeoutMs: 4100, editProtocol: 'json' },
+      route: route('openai-images', model),
+      request: { prompt: 'Edit this', references: [{ dataUrl: PNG }] }, transport,
+    });
+    return JSON.parse(transport.calls[0].options.body).input_fidelity;
+  };
+  assert.equal(await gen('gpt-image-2'), 'high');
+  assert.equal(await gen('gpt-image-2.6-flare'), 'high');
+  assert.equal(await gen('openai/gpt-image-2.5-sunburst'), 'high');
+  assert.equal(await gen('dall-e-3'), undefined);
+});
 
 // ── request.seed (first-class, 2026-12-16) ──
 // OpenAI documents NO seed for /images/generations: without a manifest
