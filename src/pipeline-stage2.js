@@ -196,6 +196,7 @@ export async function runStage2ForDraft(input, onStatus = () => {}, signal, opts
                 aspectRatio: externalSubmission.aspectRatio || draft.aspectRatio,
                 imageSize: externalSubmission.imageSize || draft.imageSize,
                 quality: externalSubmission.quality || draft.quality,
+                seed: externalSubmission.seed ?? null,
                 templateId: templateId ?? draft.templateId,
             };
             submission = externalSubmission;
@@ -208,12 +209,14 @@ export async function runStage2ForDraft(input, onStatus = () => {}, signal, opts
                 aspectRatio: generationDefaults.aspectRatio || draft.aspectRatio,
                 imageSize: generationDefaults.imageSize || draft.imageSize,
                 quality: generationDefaults.quality || draft.quality,
+                seed: generationDefaults.seed ?? draft.seed ?? null,
             };
             submission = {
                 prompt: draft.prompt,
                 aspectRatio: draft.aspectRatio,
                 imageSize: draft.imageSize,
                 quality: draft.quality,
+                seed: draft.seed ?? null,
                 references: draft.references || { includedIds: [], excludedIds: [], revision: 0 },
             };
         }
@@ -302,6 +305,7 @@ export async function runStage2ForDraft(input, onStatus = () => {}, signal, opts
             aspectRatio: immutableSubmission.aspectRatio,
             imageSize: immutableSubmission.imageSize,
             quality: immutableSubmission.quality,
+            seed: immutableSubmission.seed ?? null,
             references: immutableSubmission.refs,
             referenceBindings: composed.bindings,
             chatId,

@@ -112,7 +112,7 @@ test('laneFromSource: auto, external:*, остальное manual', () => {
 // повторной отправки (кнопка «Повторить» в панели бейджа).
 test('retry-снапшот проходит в строку ленты, у остальных его нет', () => {
     const retry = { chatId: 'c1', msgId: 1, messageText: 'A cat.', templateId: null,
-        submission: { prompt: 'P', aspectRatio: null, imageSize: null, quality: null,
+        submission: { prompt: 'P', aspectRatio: null, imageSize: null, quality: null, seed: null,
             references: { includedIds: [], excludedIds: [], revision: 0 } } };
     noteQueued({ id: 'q1', label: 'Пост #2', lane: 'queue', retry });
     const [row] = listQueueLog();

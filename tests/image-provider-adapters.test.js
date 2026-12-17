@@ -1138,3 +1138,63 @@ test('gemini-native: 2.5 generation has no size parameter, so imageSize is dropp
   assert.deepEqual(JSON.parse(transport.calls[0].options.body).generationConfig.imageConfig, { aspectRatio: '9:16' });
   assert.match(result.warnings[0].details, /не имеет параметра размера/);
 });
+
+// ── request.seed (first-class, 2026-12-16) ──
+// OpenAI documents NO seed for /images/generations: without a manifest
+// declaring 'seed', a requested seed is dropped with a warning instead of
+// risking a strict-gateway 400. A manifest that declares it lets it ride (0
+// included). Gemini/Chat Completions have no parameter at all — honest warning.
+
+test('openai-images drops a requested seed without a manifest declaring it, with a warning', async () => {
+  const transport = makeTransport(jsonResponse({ data: [{ b64_json: 'cG5n' }] }));
+  const result = await invokeImageProvider({
+    endpoint: 'https://api.example/v1', apiKey: 'secret',
+    connection: { timeoutMs: 4100 },
+    route: route('openai-images', 'gpt-image-2'),
+    request: { prompt: 'A lighthouse', aspectRatio: '1:1', seed: 42, references: [] }, transport,
+  });
+  assert.equal(JSON.parse(transport.calls[0].options.body).seed, undefined);
+  assert.ok(result.warnings.some(w => w.feature === 'Seed' && /seed/i.test(w.details)));
+});
+
+test('openai-images sends request.seed when the manifest declares it (0 included)', async () => {
+  const gen = async seed => {
+    const transport = makeTransport(jsonResponse({ data: [{ b64_json: 'cG5n' }] }));
+    const result = await invokeImageProvider({
+      endpoint: 'https://api.example/v1', apiKey: 'secret',
+      connection: { timeoutMs: 4100 },
+      route: route('openai-images', 'nano-banana-2.1', { capabilities: { supportedParameters: ['seed', 'aspect_ratio'], references: 'unsupported' } }),
+      request: { prompt: 'A lighthouse', aspectRatio: '1:1', seed, references: [] }, transport,
+    });
+    return { seed: JSON.parse(transport.calls[0].options.body).seed, warnings: result.warnings };
+  };
+  assert.equal((await gen(42)).seed, 42);
+  assert.equal((await gen(0)).seed, 0);
+  assert.deepEqual((await gen(42)).warnings, []);
+});
+
+test('openai-images: dall-e drops a requested seed with the dall-e reason', async () => {
+  const transport = makeTransport(jsonResponse({ data: [{ b64_json: 'cG5n' }] }));
+  const result = await invokeImageProvider({
+    endpoint: 'https://api.example/v1', apiKey: 'secret',
+    connection: { timeoutMs: 4100 },
+    route: route('openai-images', 'dall-e-3'),
+    request: { prompt: 'A lighthouse', aspectRatio: '1:1', seed: 42, references: [] }, transport,
+  });
+  assert.equal(JSON.parse(transport.calls[0].options.body).seed, undefined);
+  assert.ok(result.warnings.some(w => w.feature === 'Seed'));
+});
+
+test('gemini-native warns that a requested seed cannot travel', async () => {
+  const transport = makeTransport(jsonResponse({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: 'cG5n' } }] } }] }));
+  const result = await invokeImageProvider({
+    endpoint: 'https://generativelanguage.googleapis.com/v1beta', apiKey: 'gem-key',
+    route: route('gemini-native', 'gemini-3-pro-image-preview'),
+    request: { prompt: 'Apple', aspectRatio: '1:1', seed: 42, references: [] }, transport,
+  });
+  const raw = JSON.parse(transport.calls[0].options.body);
+  assert.equal(raw.seed, undefined);
+  assert.equal(raw.generationConfig.seed, undefined);
+  assert.ok(result.warnings.some(w => w.feature === 'Seed'));
+});
+

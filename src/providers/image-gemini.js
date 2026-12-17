@@ -84,6 +84,16 @@ function parse(payload) {
   throw providerError('UPSTREAM_RESPONSE_INVALID', 'Gemini Native returned a successful response without an image.');
 }
 
+
+// Gemini/Nano Banana expose no seed parameter on any image surface (vendor
+// docs; generationConfig.seed is a text-generation field). A requested seed
+// can only be dropped — say so honestly instead of staying silent.
+function seedWarning(request) {
+  return Number.isSafeInteger(request?.seed) && request.seed >= 0
+    ? { feature: 'Seed', details: `seed ${request.seed} не передаётся: у Gemini/Nano Banana нет параметра seed — сид будет случайным` }
+    : null;
+}
+
 export async function generateGeminiImage(input) {
   const { endpoint, apiKey, route, request, transport, signal, connection = {}, diagnostic = null, parsedReferences } = requireInvocation(input);
   const references = parsedReferences ?? referencesFor(request);
@@ -107,9 +117,11 @@ export async function generateGeminiImage(input) {
     bodyKind: 'json', wireFields: ['contents', 'generationConfig', 'responseModalities', ...(payload.generationConfig.imageConfig ? ['imageConfig'] : [])],
     ...(sizeWarning ? { omittedFields: ['imageSize'] } : {}),
   }), route, connection.timeoutMs);
-  const warnings = sizeWarning
+  const sizeDrop = sizeWarning
     ? [{ feature: 'Размер', details: `размер ${sizeWarning.size} не поддерживается: ${sizeWarning.reason} — параметр опущен.` }]
     : [];
+  const seedDrop = seedWarning(request);
+  const warnings = [...sizeDrop, ...(seedDrop ? [seedDrop] : [])];
   return { ...parse(await readJsonResponse(response, 'Gemini Native', authProfileFor(route?.generationContract))), warnings };
 }
 
@@ -187,8 +199,10 @@ export async function generateGeminiInteractionsImage(input) {
     bodyKind: 'json', wireFields: ['model', 'input', 'response_format', 'store'],
     ...(sizeWarning ? { omittedFields: ['image_size'] } : {}),
   }), route, connection.timeoutMs);
-  const warnings = sizeWarning
+  const sizeDrop = sizeWarning
     ? [{ feature: 'Размер', details: `размер ${sizeWarning.size} не поддерживается: ${sizeWarning.reason} — параметр опущен.` }]
     : [];
+  const seedDrop = seedWarning(request);
+  const warnings = [...sizeDrop, ...(seedDrop ? [seedDrop] : [])];
   return { ...parseInteractions(await readJsonResponse(response, 'Gemini Interactions', authProfileFor(route?.generationContract))), warnings };
 }

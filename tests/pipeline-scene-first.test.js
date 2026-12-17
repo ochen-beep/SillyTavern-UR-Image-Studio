@@ -509,6 +509,7 @@ test('createStage2Snapshot builds frozen submission snapshot', async () => {
         aspectRatio: '9:16',
         imageSize: '2K',
         quality: 'high',
+        seed: null,
         refs: [{ id: 'char', name: 'Aria', dataUrl: 'data:image/png;base64,abc' }],
         templateId: null,
         contextRevision: 3,
@@ -764,7 +765,7 @@ test('enqueue rejects item when source message changes before drain', async () =
         const item = await createQueueItem({
             chatId: 'chat-1', msgId: 4, messageText: 'Aria waits.',
             requestedAction: 'current-prompt-stage2', templateId: null,
-            submission: { prompt: 'queued prompt', aspectRatio: null, imageSize: null, quality: null },
+            submission: { prompt: 'queued prompt', aspectRatio: null, imageSize: null, quality: null, seed: null },
         });
 
         // Change the source text before draining.

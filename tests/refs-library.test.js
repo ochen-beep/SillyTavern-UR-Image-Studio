@@ -561,7 +561,7 @@ import { getRefSync, refreshPoolCache } from '../src/refs-library.js';
 const DEFAULT_CONFIG = Object.freeze({
     imageProfileId: null,
     templateId: null,
-    generationDefaults: { modelId: null, aspectRatio: null, imageSize: null, quality: null },
+    generationDefaults: { modelId: null, aspectRatio: null, imageSize: null, quality: null, seed: null },
     automationMode: 'manual',
     generationFlow: 'ai-only',
 });

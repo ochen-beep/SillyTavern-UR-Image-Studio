@@ -4,7 +4,7 @@
  * chatMetadata.uris_binding = { schemaVersion: 5, config, refs }.
  */
 import {
-    state, getCtx, log,
+    state, getCtx, log, normalizeSeed,
     META_KEY, defaultSettings,
     getDefaultChatConfigEnvelope, DEFAULT_CHAT_CONFIG_ENVELOPE,
     deepClone, VALID_ASPECT_RATIOS, VALID_IMAGE_SIZES,
@@ -77,6 +77,7 @@ function normalizeGenerationDefaults(value) {
         // Quality values vary by model family; preserve a non-empty user value
         // and let the provider/dispatch layer validate it for the selected model.
         quality: normalizeId(input.quality),
+        seed: normalizeSeed(input.seed),
     };
 }
 
@@ -200,6 +201,7 @@ export function applyChatConfigToState(cfg) {
         aspectRatio: chatDefaults.aspectRatio ?? globalDefaults.aspectRatio ?? null,
         imageSize: chatDefaults.imageSize ?? globalDefaults.imageSize ?? null,
         quality: chatDefaults.quality ?? globalDefaults.quality ?? null,
+        seed: chatDefaults.seed ?? globalDefaults.seed ?? null,
     };
     // Runtime projection only. automationMode/generationFlow MUST NOT go into
     // state.settings: that object is persisted globally by ST, so the last

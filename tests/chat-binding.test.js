@@ -47,7 +47,7 @@ const DEFAULT_SCHEMA_V5 = Object.freeze({
     config: Object.freeze({
         imageProfileId: null,
         templateId: null,
-        generationDefaults: { modelId: null, aspectRatio: null, imageSize: null, quality: null },
+        generationDefaults: { modelId: null, aspectRatio: null, imageSize: null, quality: null, seed: null },
         automationMode: 'manual',
         generationFlow: 'ai-only',
     }),
@@ -74,6 +74,33 @@ test('normalizeChatBinding returns schema-v5 for a missing binding', () => {
     assert.equal(normalized.schemaVersion, 5);
     assert.deepEqual(normalized.config, DEFAULT_SCHEMA_V5.config);
     assert.deepEqual(normalized.refs, DEFAULT_SCHEMA_V5.refs);
+});
+
+// Seed joins generationDefaults as number|null: the shared normalizeSeed core
+// (integer >= 0 keeps, everything else drops to null) so persisted garbage can
+// never reach a paid request.
+test('generationDefaults normalize seed through core normalizeSeed', () => {
+    const { normalizeSeed } = core;
+    assert.equal(normalizeSeed(42), 42);
+    assert.equal(normalizeSeed(0), 0);
+    assert.equal(normalizeSeed('7'), 7);
+    assert.equal(normalizeSeed(1.5), 1);
+    assert.equal(normalizeSeed(-1), null);
+    assert.equal(normalizeSeed('abc'), null);
+    assert.equal(normalizeSeed(''), null);
+    assert.equal(normalizeSeed(null), null);
+    assert.equal(normalizeSeed(2 ** 53), null);
+
+    const binding = chatBinding.normalizeChatBinding({
+        schemaVersion: 5,
+        config: { generationDefaults: { seed: 42 } },
+    });
+    assert.equal(binding.config.generationDefaults.seed, 42);
+    const garbage = chatBinding.normalizeChatBinding({
+        schemaVersion: 5,
+        config: { generationDefaults: { seed: 'not-a-number' } },
+    });
+    assert.equal(garbage.config.generationDefaults.seed, null);
 });
 
 test('normalizeChatBinding drops retired fields while preserving valid config and refs', () => {
@@ -201,10 +228,10 @@ test('generationDefaults persist and remain isolated per chat', async () => {
     }});
     switchTo('chat-b');
     const b = await chatBinding.loadChatConfig();
-    assert.deepEqual(b.config.generationDefaults, { modelId: null, aspectRatio: null, imageSize: null, quality: null });
+    assert.deepEqual(b.config.generationDefaults, { modelId: null, aspectRatio: null, imageSize: null, quality: null, seed: null });
     switchTo('chat-a');
     const a = await chatBinding.loadChatConfig();
-    assert.deepEqual(a.config.generationDefaults, { modelId: 'gpt-image-2', aspectRatio: '16:9', imageSize: '4K', quality: 'high' });
+    assert.deepEqual(a.config.generationDefaults, { modelId: 'gpt-image-2', aspectRatio: '16:9', imageSize: '4K', quality: 'high', seed: null });
 });
 
 test('loadChatConfig keeps chats independent', async () => {

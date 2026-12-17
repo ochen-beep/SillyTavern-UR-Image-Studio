@@ -42,6 +42,7 @@ export async function createQueueItem({ chatId, msgId, messageText, requestedAct
         aspectRatio: submission.aspectRatio ?? null,
         imageSize: submission.imageSize ?? null,
         quality: submission.quality ?? null,
+        seed: submission.seed ?? null,
         references: {
             includedIds: [...(submission.references?.includedIds || [])],
             excludedIds: [...(submission.references?.excludedIds || [])],
@@ -265,6 +266,7 @@ export function queueItemFingerprint(item) {
         config.imageRoute?.modelId ?? config.generationDefaults?.modelId ?? '',
         String(sub.prompt || ''),
         sub.aspectRatio ?? '', sub.imageSize ?? '', sub.quality ?? '',
+        sub.seed ?? '',
     ].join('\u0000'));
 }
 

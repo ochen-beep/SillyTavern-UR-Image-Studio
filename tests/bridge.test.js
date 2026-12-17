@@ -52,6 +52,7 @@ test('bridge: request normalization applies defaults', () => {
         aspectRatio: '1:1',
         imageSize: '1K',
         quality: 'auto',
+        seed: null,
         references: [],
         connectionId: null,
         modelId: null,
@@ -98,6 +99,22 @@ test('bridge: request normalization accepts full payload', () => {
     assert.deepEqual(norm.references, [{ refId: '', id: '', name: 'alice', dataUrl: 'data:image/png;base64,AAAA' }]);
     assert.equal(norm.connectionId, 'conn-1');
     assert.equal(norm.modelId, 'model-x');
+});
+
+// Seed is a first-class request field: integer >= 0 rides, garbage is a coded
+// INVALID_PARAMS (the caller's bug must be loud), absence stays null so old
+// callers keep working and the adapter draws its own random.
+test('bridge: seed normalization accepts integer, rejects garbage, defaults null', () => {
+    assert.equal(normalizeBridgeRequest({ prompt: 'p', seed: 42 }).seed, 42);
+    assert.equal(normalizeBridgeRequest({ prompt: 'p', seed: 0 }).seed, 0);
+    assert.equal(normalizeBridgeRequest({ prompt: 'p', seed: '7' }).seed, 7);
+    assert.equal(normalizeBridgeRequest({ prompt: 'p' }).seed, null);
+    assertBridgeError(() => normalizeBridgeRequest({ prompt: 'p', seed: -1 }), 'INVALID_PARAMS');
+    assertBridgeError(() => normalizeBridgeRequest({ prompt: 'p', seed: 'abc' }), 'INVALID_PARAMS');
+    // Numeric strings coerce ('7' -> 7); a fraction or out-of-range value is
+    // the caller's bug and stays loud (normalizeSeed would silently floor).
+    assertBridgeError(() => normalizeBridgeRequest({ prompt: 'p', seed: 1.5 }), 'INVALID_PARAMS');
+    assertBridgeError(() => normalizeBridgeRequest({ prompt: 'p', seed: 2 ** 53 }), 'INVALID_PARAMS');
 });
 
 test('bridge: invalid params produce coded errors', () => {

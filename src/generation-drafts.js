@@ -41,6 +41,7 @@ function withDraftLock(chatId, msgId, fn) {
  * @property {string} aspectRatio
  * @property {string} imageSize
  * @property {string} quality
+ * @property {number|null} seed — integer >= 0, null = draw a random seed
  * @property {{includedIds:string[],excludedIds:string[],revision:number}} references
  * @property {'idle'|'running'|'ready'|'error'|'cancelled',structuredDraft:object|null,contextSnapshot:object|null,builtAt:string|null,error:string|null}} stage1
  * @property {{status:'idle'|'running'|'ready'|'error'|'cancelled',lastSubmittedSnapshot:object|null,error:string|null}} stage2
@@ -130,6 +131,7 @@ export function createGenerationDraft(chatId, msgId, messageText) {
         aspectRatio: '1:1',
         imageSize: '1K',
         quality: 'auto',
+        seed: null,
         references: { includedIds: [], excludedIds: [], revision: 0 },
         stage1: {
             status: 'idle',
@@ -341,6 +343,7 @@ export function createStage2Snapshot({ draft, contextSnapshot, refs, effectivePr
         aspectRatio: draft.aspectRatio,
         imageSize: draft.imageSize,
         quality: draft.quality,
+        seed: draft.seed ?? null,
         refs: refs.map(r => ({
             id: r.id,
             name: r.name,

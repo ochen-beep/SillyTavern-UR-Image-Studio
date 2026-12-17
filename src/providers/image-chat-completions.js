@@ -166,7 +166,7 @@ export function mergeExtraBody(body, extraBody) {
  * one, the "dropped" warning below already covers the outcome.
  * @returns {Array<{feature: string, details: string}>}
  */
-function paramWarnings({ mode, aspectRatio, imageSize, quality, prompt, unsupportedSize }) {
+function paramWarnings({ mode, aspectRatio, imageSize, quality, seed, prompt, unsupportedSize }) {
   const warnings = [];
   if (!mode) {
     if (aspectRatio) {
@@ -190,6 +190,9 @@ function paramWarnings({ mode, aspectRatio, imageSize, quality, prompt, unsuppor
   }
   if (quality && quality !== 'auto') {
     warnings.push({ feature: 'Quality', details: `значение «${quality}» не передаётся: у контракта Chat Completions нет параметра quality.` });
+  }
+  if (Number.isSafeInteger(seed) && seed >= 0) {
+    warnings.push({ feature: 'Seed', details: `seed ${seed} не передаётся: у контракта Chat Completions нет параметра seed — сид будет случайным.` });
   }
   if (mode && aspectRatio) {
     const conflicts = promptAspectConflicts(prompt, aspectRatio);
@@ -272,6 +275,7 @@ export async function generateChatCompletionImage(input) {
     aspectRatio: typeof request?.aspectRatio === 'string' && request.aspectRatio.trim() ? request.aspectRatio.trim() : null,
     imageSize: requestedSize,
     quality: typeof request?.quality === 'string' && request.quality.trim() ? request.quality.trim() : null,
+    seed: request?.seed ?? null,
     prompt,
     ...(sizeReason ? { unsupportedSize: { size: requestedSize, reason: sizeReason } } : {}),
   });

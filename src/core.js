@@ -110,6 +110,25 @@ export const VALID_ASPECT_RATIOS = ['1:1','5:4','4:5','4:3','3:4','3:2','2:3','1
 export const VALID_IMAGE_SIZES = ['512','1K','2K','4K','8K'];
 
 /**
+ * Canonical seed normalization shared by every layer that accepts a user or
+ * caller seed (drafts, chat defaults, bridge requests, UI field). Contract:
+ * `number|null` — an integer >= 0 (strings and 1.5-style floats coerced),
+ * everything else (negative, NaN, > MAX_SAFE_INTEGER, empty) collapses to
+ * null = "draw a random seed at the adapter". Never throws: persisted garbage
+ * must degrade to random, not break a paid request.
+ * @param {unknown} value
+ * @returns {number|null}
+ */
+export function normalizeSeed(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const n = Number(value);
+    if (!Number.isFinite(n)) return null;
+    const int = Math.trunc(n);
+    if (int < 0 || int > Number.MAX_SAFE_INTEGER) return null;
+    return int;
+}
+
+/**
  * @typedef {'base'|'instruction'} TemplateType
  * @typedef {'manual'|'build-prompt'|'full-pipeline'} AutomationMode
  *
@@ -288,6 +307,7 @@ export const defaultSettings = Object.freeze({
         aspectRatio: null,
         imageSize: null,
         quality: null,
+        seed: null,
     }),
     // Stage 1 context: persona / {{char}} card / lorebook / chat history.
     // Everything is off by default — the prompt is built from the scene only
@@ -348,6 +368,7 @@ export const DEFAULT_CHAT_CONFIG_ENVELOPE = Object.freeze({
             aspectRatio: null,
             imageSize: null,
             quality: null,
+            seed: null,
         }),
         automationMode: 'manual',
         generationFlow: 'ai-only',
@@ -497,6 +518,7 @@ export function loadSettings() {
         aspectRatio: VALID_ASPECT_RATIOS.includes(globalDefaults?.aspectRatio) ? globalDefaults.aspectRatio : null,
         imageSize: VALID_IMAGE_SIZES.includes(globalDefaults?.imageSize) ? globalDefaults.imageSize : null,
         quality: typeof globalDefaults?.quality === 'string' && globalDefaults.quality.trim() ? globalDefaults.quality.trim() : null,
+        seed: normalizeSeed(globalDefaults?.seed),
     };
     // accordionState must be a plain object.
     if (typeof s.accordionState !== 'object' || s.accordionState === null || Array.isArray(s.accordionState)) {

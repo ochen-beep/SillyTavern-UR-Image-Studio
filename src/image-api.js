@@ -58,6 +58,7 @@ function pendingSnapshot(connectionId, route, request) {
         aspectRatio: request.aspectRatio || '1:1',
         imageSize: request.imageSize || '1K',
         quality: request.quality || 'auto',
+        seed: request.seed ?? null,
         referenceIds: (request.references || []).map(ref => ref?.id).filter(id => typeof id === 'string'),
         referenceBindings: request.referenceBindings || [],
         chatId: request.chatId ?? null,
@@ -236,6 +237,7 @@ export async function generateImageRequest(imageConnId, request, onStatus, signa
             aspectRatio: snapshot.aspectRatio,
             imageSize: snapshot.imageSize,
             quality: snapshot.quality,
+            seed: snapshot.seed ?? null,
             references: request.references || [],
         },
         signal,
@@ -328,6 +330,7 @@ export async function generateImageRequest(imageConnId, request, onStatus, signa
                 model: route.modelId, connectionId: imageConnId, routeId: route.id,
                 contract: route.generationContract, aspect: snapshot.aspectRatio,
                 size: snapshot.imageSize, quality: snapshot.quality,
+                ...(Number.isSafeInteger(snapshot.seed) ? { seed: snapshot.seed } : {}),
                 refs: snapshot.referenceIds, chatId: snapshot.chatId, createdAt: Date.now(),
             },
         });
@@ -439,6 +442,7 @@ export async function generateImage(imageConnId, instruction, refs, onStatus, si
         aspectRatio: instruction.aspectRatio || '1:1',
         imageSize: instruction.imageSize || '1K',
         quality: instruction.quality || 'auto',
+        seed: instruction.seed ?? null,
         references: (refs || []).map(ref => ({
             id: ref.id || '', name: ref.name || '', dataUrl: ref.image,
         })),

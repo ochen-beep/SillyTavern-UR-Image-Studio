@@ -300,6 +300,25 @@ test('адаптер: txt2img из дефолта — POST /prompt, поллин
     assert.equal(transport.calls.some(([kind, url]) => kind === 'multipart'), false);
 });
 
+// request.seed rides into the workflow when given (0 is a valid seed);
+// without it the client keeps drawing its own random — same as shipped.
+test('адаптер: request.seed 5 подставляется в %seed%, без seed — случайное', async () => {
+    const run = async request => {
+        const transport = fakeTransport({ historyPayload: doneHistory });
+        await generateComfyUIImage({
+            ...baseInvocation(), apiKey: '', transport,
+            connection: { timeoutMs: 5000 },
+            request: { requestId: 'req-s', prompt: 'x', aspectRatio: '1:1', references: [], ...request },
+        });
+        const post = transport.calls.find(([kind, url]) => kind === 'json' && url === 'http://127.0.0.1:8188/prompt');
+        return JSON.parse(post[2].body).prompt['3'].inputs.seed;
+    };
+    assert.equal(await run({ seed: 5 }), 5);
+    assert.equal(await run({ seed: 0 }), 0);
+    const random = await run({});
+    assert.equal(Number.isInteger(random) && random >= 0, true);
+});
+
 test('адаптер: референсы загружаются и ложатся в LoadImage по порядку', async () => {
     const transport = fakeTransport({ historyPayload: doneHistory });
     const result = await generateComfyUIImage({

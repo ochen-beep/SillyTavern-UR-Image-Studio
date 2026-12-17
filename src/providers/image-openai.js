@@ -166,6 +166,24 @@ function wireGeometry(route, request) {
   return resolveWireGeometry({ route, aspectRatio: request?.aspectRatio, fallbackTable: sizesForRoute(route, request) });
 }
 
+/**
+ * The seed that goes on the wire, or undefined to omit the parameter.
+ * OpenAI documents NO seed for /images/generations, so without a manifest
+ * declaring 'seed' a requested seed is dropped (paramWarnings reports it)
+ * instead of risking a strict-gateway 400. null/absent = random, never sent.
+ */
+function wireSeed(route, request) {
+  const seed = request?.seed;
+  if (!Number.isSafeInteger(seed) || seed < 0) return undefined;
+  if (isDalleModel(route)) return undefined;
+  // OpenAI documents NO seed for /images/generations: seed rides only when a
+  // manifest explicitly declares it (NanoGpt banana-2.1/3 do). No manifest or
+  // one without 'seed' → drop, paramWarnings reports it.
+  const declared = route?.capabilities?.supportedParameters;
+  if (!Array.isArray(declared) || !declared.includes('seed')) return undefined;
+  return seed;
+}
+
 // Resolution tier («Размер» preset: 512/1K/2K/4K/8K) travels only when the
 // manifest says the model speaks tiers — NanoGpt publishes `resolutions`
 // ([1k,2k,4k]) and accepts a `resolution` request field (probe 2026-12-16:
@@ -222,6 +240,7 @@ function generationBody(route, request, geometry = wireGeometry(route, request),
   const aspectRatio = geometry.param === 'aspect_ratio' ? geometry.value : undefined;
   const quality = wireQuality(route, request?.quality);
   const resolution = resolutionTier(route, request);
+  const seed = wireSeed(route, request);
   // output_format is intentionally omitted: gpt-image-1 defaults to PNG on
   // OpenAI, and other providers (Imagen proxies, etc.) may reject or ignore
   // the parameter. The response-side parser sniffs the actual format from
@@ -239,6 +258,7 @@ function generationBody(route, request, geometry = wireGeometry(route, request),
     ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}),
     ...(resolution ? { resolution } : {}),
     ...(quality ? { quality } : {}),
+    ...(seed !== undefined ? { seed } : {}),
   }, extraBody, EXTRA_BODY_KEYS);
 }
 
@@ -656,6 +676,14 @@ function paramWarnings(route, request) {
   if (request?.quality && request.quality !== 'auto' && wireQuality(route, request.quality) === undefined) {
     warnings.push({ feature: 'Quality', details: `значение «${request.quality}» не поддерживается этой моделью — параметр опущен` });
   }
+  // A requested seed the adapter will not send: say so BEFORE the paid POST.
+  // Only fires for a valid seed (null = random, never warns).
+  if (request?.seed != null && wireSeed(route, request) === undefined) {
+    const reason = isDalleModel(route)
+      ? 'у dall-e нет параметра seed'
+      : 'модель не объявляет seed в манифесте (OpenAI API не документирует seed для /images/generations)';
+    warnings.push({ feature: 'Seed', details: `seed ${request.seed} не передаётся: ${reason} — сид будет случайным` });
+  }
   return warnings;
 }
 
@@ -686,7 +714,7 @@ export async function generateOpenAIImage(input) {
   }
   const geometry = wireGeometry(route, request);
   const payload = generationBody(route, request, geometry, connection?.extraBody);
-  const response = await transport.requestJson(generationUrl(endpoint), diagnosticRequestOptions({ method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal }, diagnostic, { bodyKind: 'json', parameterSource: geometry.source, wireFields: ['model', 'prompt', 'n', ...(payload.size ? ['size'] : []), ...(payload.aspect_ratio ? ['aspect_ratio'] : []), ...(payload.resolution ? ['resolution'] : []), ...(payload.quality ? ['quality'] : [])] }), route, connection.timeoutMs);
+  const response = await transport.requestJson(generationUrl(endpoint), diagnosticRequestOptions({ method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal }, diagnostic, { bodyKind: 'json', parameterSource: geometry.source, wireFields: ['model', 'prompt', 'n', ...(payload.size ? ['size'] : []), ...(payload.aspect_ratio ? ['aspect_ratio'] : []), ...(payload.resolution ? ['resolution'] : []), ...(payload.quality ? ['quality'] : []), ...(payload.seed !== undefined ? ['seed'] : [])] }), route, connection.timeoutMs);
   const expectedMegapixels = expectedMegapixelsFor(route, request);
   return {
     ...parse(await readJsonResponse(response, 'OpenAI Images', authProfileFor(route?.generationContract))),

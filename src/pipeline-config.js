@@ -20,6 +20,7 @@ function effectiveGenerationDefaults(chatDefaults = {}) {
         aspectRatio: local.aspectRatio ?? global.aspectRatio ?? null,
         imageSize: local.imageSize ?? global.imageSize ?? null,
         quality: local.quality ?? global.quality ?? null,
+        seed: local.seed ?? global.seed ?? null,
     };
 }
 

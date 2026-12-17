@@ -566,6 +566,22 @@ test('queueItemFingerprint: одинаковые сабмишены совпад
     const c = await mk('другой промпт');
     assert.equal(queueItemFingerprint(a), queueItemFingerprint(b), 'двойной клик → один отпечаток');
     assert.notEqual(queueItemFingerprint(a), queueItemFingerprint(c), 'другой промпт — другой отпечаток');
+    // Seed participates: two runs pinned to different seeds are deliberate
+    // distinct generations, never deduped; null vs absent collapse together.
+    const mkSeeded = (seed) => createQueueItem({
+        chatId: 'test-chat', msgId: 0, messageText: 'A cat.',
+        requestedAction: 'current-prompt-stage2', templateId: null,
+        submission: { prompt: 's', aspectRatio: '2:3', imageSize: '1K', quality: 'high', seed,
+            references: { includedIds: [], excludedIds: [], revision: 0 } },
+    });
+    const s7a = await mkSeeded(7);
+    const s7b = await mkSeeded(7);
+    const s8 = await mkSeeded(8);
+    const sNull = await mkSeeded(null);
+    const sRand = await mk('s');
+    assert.equal(queueItemFingerprint(s7a), queueItemFingerprint(s7b), 'тот же seed → тот же отпечаток');
+    assert.notEqual(queueItemFingerprint(s7a), queueItemFingerprint(s8), 'разный seed — не дубликат');
+    assert.equal(queueItemFingerprint(sNull), queueItemFingerprint(sRand), 'seed null и отсутствующий — одно и то же');
 });
 
 test('findQueuedDuplicate: дубликат в очереди находится, чужой промпт — нет', async () => {

@@ -127,6 +127,17 @@ export function normalizeBridgeRequest(request, defaultUseSceneRefs = false) {
     if (!VALID_QUALITIES.includes(quality)) {
         throw bridgeError('INVALID_PARAMS', `quality must be one of: ${VALID_QUALITIES.join(', ')}`);
     }
+    // Seed is opt-in: absent/null = random (old callers stay valid). The wire
+    // protocol demands a true integer: unlike the UI layer, no float flooring
+    // here — a fraction or out-of-range value is the caller's bug (INVALID_PARAMS).
+    let seed = null;
+    if (req.seed != null) {
+        const n = Number(req.seed);
+        if (!Number.isSafeInteger(n) || n < 0) {
+            throw bridgeError('INVALID_PARAMS', 'seed must be an integer >= 0 (<= 2^53-1)');
+        }
+        seed = n;
+    }
 
     const rawRefs = req.references == null ? [] : req.references;
     if (!Array.isArray(rawRefs)) throw bridgeError('INVALID_PARAMS', 'references must be an array');
@@ -152,7 +163,7 @@ export function normalizeBridgeRequest(request, defaultUseSceneRefs = false) {
     const trigger = typeof req.trigger === 'string' && req.trigger.trim() ? req.trigger.trim() : null;
     const useSceneRefs = req.useSceneRefs == null ? defaultUseSceneRefs : req.useSceneRefs === true;
     const expandMacros = req.expandMacros !== false;
-    return { prompt, aspectRatio, imageSize, quality, references, connectionId, modelId, trigger, useSceneRefs, expandMacros };
+    return { prompt, aspectRatio, imageSize, quality, seed, references, connectionId, modelId, trigger, useSceneRefs, expandMacros };
 }
 
 // ── Caller attribution on artifacts ──
@@ -545,6 +556,7 @@ async function generateOnce(caller, requestId, norm, controller, onStatus) {
             aspectRatio: aspect,
             imageSize: norm.imageSize,
             quality: norm.quality,
+            seed: norm.seed ?? null,
             references,
             referenceBindings,
             chatId: state.currentChatId ?? null,

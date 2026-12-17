@@ -64,6 +64,10 @@ function body(route, request, parsedReferences) {
     }
     const preset = String(request?.preset ?? '').trim().toLowerCase();
     if (preset && PRESETS.has(preset)) payload.preset = preset;
+    // Documented NovelAI tuning range tops out at 4294967295; URIS never
+    // produces negative seeds (null = random), so only the upper bound drops.
+    const seed = request?.seed;
+    if (Number.isSafeInteger(seed) && seed >= 0 && seed <= 4294967295) payload.seed = seed;
     const references = parsedReferences ?? referencesFor(request);
     if (references.length) payload.reference_objects = references.map(ref => ({
         image: ref.dataUrl,

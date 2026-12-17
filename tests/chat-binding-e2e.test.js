@@ -31,7 +31,7 @@ const DEFAULT_SCHEMA_V5 = Object.freeze({
     config: Object.freeze({
         imageProfileId: null,
         templateId: null,
-        generationDefaults: { modelId: null, aspectRatio: null, imageSize: null, quality: null },
+        generationDefaults: { modelId: null, aspectRatio: null, imageSize: null, quality: null, seed: null },
         automationMode: 'manual',
         generationFlow: 'ai-only',
     }),

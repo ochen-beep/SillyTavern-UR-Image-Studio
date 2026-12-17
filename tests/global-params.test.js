@@ -43,7 +43,7 @@ async function setup() {
     const core = await import('../src/core.js');
     core.state.settings = {
         useParametersForAllChats: false,
-        globalGenerationDefaults: { modelId: null, aspectRatio: null, imageSize: null, quality: null },
+        globalGenerationDefaults: { modelId: null, aspectRatio: null, imageSize: null, quality: null, seed: null },
     };
     core.state.activeImageProfileId = null;
     core.state.activeTemplateId = null;
@@ -61,7 +61,7 @@ function putChatDefaults(defaults) {
         config: {
             imageProfileId: null,
             templateId: null,
-            generationDefaults: { modelId: null, aspectRatio: null, imageSize: null, quality: null, ...defaults },
+            generationDefaults: { modelId: null, aspectRatio: null, imageSize: null, quality: null, seed: null, ...defaults },
             automationMode: 'manual',
             generationFlow: 'ai-only',
         },
@@ -121,4 +121,39 @@ test('переключение чатов: applyChatConfigToState подстав
     assert.equal(core.state.generationDefaults.imageSize, '2K', 'глобал подставлен');
     assert.equal(core.state.generationDefaults.quality, 'high', 'глобал подставлен');
     assert.equal(core.state.generationDefaults.modelId, null);
+});
+
+// loadSettings normalizes the persisted seed default through core normalizeSeed:
+// garbage degrades to null ("random"), 0 stays a valid seed.
+// Live-caught 2026-12-17: saveGenerationDefaultByKey wrote `value || null`,
+// so a valid seed 0 collapsed into "random" before ever reaching the store.
+test('saveGenerationDefaultByKey: seed 0 пишется в глобал как 0, пустая строка — как null', async () => {
+    const { core, tabGenerate } = await setup();
+    core.state.settings.useParametersForAllChats = true;
+    await tabGenerate.saveGenerationDefaultByKey('seed', 0);
+    assert.equal(core.state.settings.globalGenerationDefaults.seed, 0);
+    await tabGenerate.saveGenerationDefaultByKey('seed', '');
+    assert.equal(core.state.settings.globalGenerationDefaults.seed, null);
+    // string keys keep their old clearing behavior
+    await tabGenerate.saveGenerationDefaultByKey('quality', '');
+    assert.equal(core.state.settings.globalGenerationDefaults.quality, null);
+});
+
+test('loadSettings: глобальный seed нормализуется (мусор → null, 0 сохраняется)', async () => {
+    const { core } = await setup();
+    // loadSettings reads ctx.extensionSettings (cloning defaults when absent),
+    // so both cases must go through the persisted store, not state.settings.
+    globalThis.SillyTavern.getContext = () => ({
+        extensionSettings: { ur_image_studio: { globalGenerationDefaults: { modelId: null, aspectRatio: null, imageSize: null, quality: null, seed: 'not-a-number' } } },
+        saveSettingsDebounced: () => {},
+    });
+    core.loadSettings();
+    assert.equal(core.state.settings.globalGenerationDefaults.seed, null);
+
+    globalThis.SillyTavern.getContext = () => ({
+        extensionSettings: { ur_image_studio: { globalGenerationDefaults: { modelId: null, aspectRatio: null, imageSize: null, quality: null, seed: 0 } } },
+        saveSettingsDebounced: () => {},
+    });
+    core.loadSettings();
+    assert.equal(core.state.settings.globalGenerationDefaults.seed, 0);
 });

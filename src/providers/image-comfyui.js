@@ -483,7 +483,10 @@ export async function generateComfyUIImage(input) {
     const references = parsedReferences ?? referencesFor(request);
     const timeoutMs = Math.max(1, Number.isFinite(connection.timeoutMs) ? connection.timeoutMs : 120000);
     const deadlineAt = Date.now() + timeoutMs;
-    const seed = Math.floor(Math.random() * 2 ** 53);
+    // A requested seed rides into %seed%; null/absent keeps the client random.
+    const seed = Number.isSafeInteger(request?.seed) && request.seed >= 0
+        ? request.seed
+        : Math.floor(Math.random() * 2 ** 53);
     const size = aspectSize(request?.aspectRatio);
 
     const customWorkflow = String(connection.workflowJson ?? '').trim();

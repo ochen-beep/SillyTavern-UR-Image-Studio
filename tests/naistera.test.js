@@ -66,7 +66,7 @@ test('Naistera adapter handles a synchronous generate response without polling',
         apiKey: 'tg-token',
         connection: { timeoutMs: 30000 },
         route: route(),
-        request: { prompt: 'A lighthouse', aspectRatio: '16:9', references: [] },
+        request: { prompt: 'A lighthouse', aspectRatio: '16:9', seed: 42, references: [] },
         transport: calls,
     });
     assert.equal(calls.calls.length, 1);
@@ -74,10 +74,28 @@ test('Naistera adapter handles a synchronous generate response without polling',
     assert.equal(calls.calls[0].options.method, 'POST');
     assert.equal(calls.calls[0].options.headers.Authorization, 'Bearer tg-token');
     assert.deepEqual(JSON.parse(calls.calls[0].options.body), {
-        prompt: 'A lighthouse', model: 'nano-banana', sync: false, aspect_ratio: '16:9',
+        prompt: 'A lighthouse', model: 'nano-banana', sync: false, aspect_ratio: '16:9', seed: 42,
     });
     assert.equal(result.kind, 'dataUrl');
     assert.equal(result.mimeType, 'image/png');
+});
+
+// The documented NovelAI tuning range is -1..4294967295; URIS never sends
+// negative seeds (null = random), so only the upper bound needs dropping.
+test('Naistera request.seed rides when in range and drops beyond 4294967295', async () => {
+    const send = async seed => {
+        const calls = transport(response(fixture('generate-sync.json')));
+        await invokeImageProvider({
+            endpoint: 'https://naistera.org', apiKey: 'tg-token',
+            connection: { timeoutMs: 30000 }, route: route(),
+            request: { prompt: 'A lighthouse', seed, references: [] }, transport: calls,
+        });
+        return JSON.parse(calls.calls[0].options.body).seed;
+    };
+    assert.equal(await send(5), 5);
+    assert.equal(await send(0), 0);
+    assert.equal(await send(4294967295), 4294967295);
+    assert.equal(await send(4294967296), undefined);
 });
 
 test('Naistera extraBody merges whitelisted tuning keys and drops the rest', async () => {
