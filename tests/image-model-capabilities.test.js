@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { supportedImageSizesFor, imageSizeSupported, unsupportedImageSizeReason, IMAGE_SIZE_TIERS } from '../src/image-model-capabilities.js';
+import { supportedImageSizesFor, imageSizeSupported, unsupportedImageSizeReason, IMAGE_SIZE_TIERS, seedFieldFor } from '../src/image-model-capabilities.js';
 
 test('lite-модель ограничена 1K — это документированная особенность, а не догадка', () => {
   // ai.google.dev: "Gemini 3.1 Flash Lite Image only supports 1K resolution."
@@ -54,4 +54,34 @@ test('пустой или отсутствующий размер не даёт 
   assert.equal(unsupportedImageSizeReason('gemini-3.1-flash-lite-image', ''), null);
   assert.equal(unsupportedImageSizeReason('gemini-3.1-flash-lite-image', '  '), null);
   assert.deepEqual(IMAGE_SIZE_TIERS, ['512', '1K', '2K', '4K', '8K']);
+});
+
+// ── Seed field gating (2026-12-16) ──
+// The UI only offers a seed where the wire can carry it. Precedence: a
+// non-empty manifest supportedParameters enum decides per-model (NanoGpt
+// banana-2.1/3 declare seed; OpenRouter flux/qwen/seedream do); without one,
+// the contract decides — pollinations/naistera/comfyui document seed for
+// every model, while OpenAI (no seed in /images/generations reference),
+// Chat Completions and Gemini document none. Unknown = hidden, not offered.
+
+test('seedFieldFor: non-empty manifest enum decides per-model', () => {
+  assert.equal(seedFieldFor('nano-banana-2.1', 'openai-images', ['seed', 'resolutions']), true);
+  assert.equal(seedFieldFor('gpt-image-2', 'openai-images', ['resolution', 'quality']), false);
+  // An empty manifest enum carries no knowledge — fall through to the contract.
+  assert.equal(seedFieldFor('gpt-image-2', 'openai-images', []), false);
+});
+
+test('seedFieldFor: contracts with documented seed for every model', () => {
+  assert.equal(seedFieldFor('flux', 'pollinations-images', null), true);
+  assert.equal(seedFieldFor('nano-banana', 'naistera', null), true);
+  assert.equal(seedFieldFor('dream.safetensors', 'comfyui', null), true);
+});
+
+test('seedFieldFor: contracts with no seed parameter at all stay closed', () => {
+  assert.equal(seedFieldFor('gpt-image-2', 'openai-images', null), false);
+  assert.equal(seedFieldFor('dall-e-3', 'openai-images', null), false);
+  assert.equal(seedFieldFor('gemini-3-pro-image', 'gemini-native', null), false);
+  assert.equal(seedFieldFor('x', 'chat-completions', null), false);
+  // Unknown contract: nothing documented, nothing offered.
+  assert.equal(seedFieldFor('m', 'custom-contract', null), false);
 });

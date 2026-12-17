@@ -4,7 +4,7 @@
  * Layout: post-navigator, excerpt/stale badge, prompt editor, actions Stage 1 / Stage 2,
  * compact aspect/size/quality controls, references panel, Advanced (template/automation/queue).
  */
-import { state, getCtx, error, warn, abortGeneration, saveSettings, normalizeStage1Budget } from '../core.js';
+import { state, getCtx, error, warn, abortGeneration, saveSettings, normalizeStage1Budget, normalizeSeed } from '../core.js';
 import { bindDetailsToggle } from './accordion-state.js';
 import { guardDuplicateSubmission } from './submit-guard.js';
 import { navigatePosts, getPostInfo, setFilter, setCurrentMsgId, getLastPostIndex } from '../post-navigator.js';
@@ -22,6 +22,7 @@ import { getConnection } from '../connections.js';
 import {
     getVisibleModelChoices,
     classifyModelCapability,
+    resolveDispatchPlan,
 } from '../dispatch-plan.js';
 import { reportFailure, URIS_SCOPES } from '../error-pool.js';
 import { isStudioActive, STUDIO_CHAT_ID, STUDIO_MSG_ID } from '../studio-scope.js';
@@ -36,6 +37,7 @@ import {
     aspectParamMarkup,
     aspectShapeStyleFor,
     sizeOptionsFor,
+    seedParamMarkup,
     composeEffectiveParams,
     composeInsertedPrompt,
 } from './tab-generate-markup.js';
@@ -65,8 +67,9 @@ export {
     qualityOptionsFor,
     aspectOptionsFor,
     aspectParamMarkup,
-    aspectColumnOrder,
+    aspectShapeStyleFor,
     sizeOptionsFor,
+    seedParamMarkup,
     renderModelSelectMarkup,
     composeEffectiveParams,
     composeInsertedPrompt,
@@ -125,6 +128,11 @@ export async function resolveModelChoices(loadConnection = getConnection) {
     const manifestModel = metadata.find(item => item?.modelId === current) || null;
     const manifestAspectRatios = manifestModel?.aspectRatios || null;
     const manifestImageSizes = manifestModel?.imageSizes ?? null;
+    const manifestSupportedParameters = manifestModel?.supportedParameters || null;
+    // The route contract the dispatcher picks for this connection — the seed
+    // gate's second source (per-contract seed knowledge) reads it.
+    const routeContract = resolveDispatchPlan(conn)?.route?.generationContract
+        || (typeof conn?.selectedRoute?.generationContract === 'string' ? conn.selectedRoute.generationContract : null);
     return {
         connId,
         connName: conn?.name || connId,
@@ -136,6 +144,8 @@ export async function resolveModelChoices(loadConnection = getConnection) {
         currentClassification,
         manifestAspectRatios,
         manifestImageSizes,
+        manifestSupportedParameters,
+        routeContract,
     };
 }
 
@@ -148,6 +158,11 @@ export async function resolveModelChoices(loadConnection = getConnection) {
  * Exported for tests.
  */
 export async function saveGenerationDefaultByKey(key, value) {
+    // `'' → null`, but `0` must survive: seed uses 0 as a real value, so the
+    // old `value || null` collapsed it into "random". `??` keeps 0, and the
+    // explicit empty-string check preserves the old clearing behavior for the
+    // string parameters.
+    const persisted = value === '' ? null : value ?? null;
     let toGlobal = false;
     if (state.settings?.useParametersForAllChats === true) {
         try {
@@ -158,13 +173,13 @@ export async function saveGenerationDefaultByKey(key, value) {
     if (toGlobal) {
         state.settings.globalGenerationDefaults = {
             ...(state.settings.globalGenerationDefaults || {}),
-            [key]: value || null,
+            [key]: persisted,
         };
         saveSettings();
     } else {
-        await patchChatConfig({ generationDefaults: { [key]: value || null } });
+        await patchChatConfig({ generationDefaults: { [key]: persisted } });
     }
-    state.generationDefaults = { ...(state.generationDefaults || {}), [key]: value || null };
+    state.generationDefaults = { ...(state.generationDefaults || {}), [key]: persisted };
 }
 
 /**
@@ -285,6 +300,12 @@ export async function render(root) {
         qualityOptions: qualityOptionsFor(modelChoices?.current || '', effectiveDraft.quality),
         aspectParam: aspectParamMarkup(modelChoices?.current || '', effectiveDraft.aspectRatio, modelChoices?.manifestAspectRatios || null),
         sizeOptions: sizeOptionsFor(modelChoices?.current || '', effectiveDraft.imageSize, modelChoices?.manifestImageSizes ?? null),
+        seedOptions: seedParamMarkup(
+            modelChoices?.current || '',
+            modelChoices?.routeContract || '',
+            effectiveDraft.seed ?? null,
+            modelChoices?.manifestSupportedParameters || null,
+        ),
         isStudio: studio,
     });
     bindGenerate(root);
@@ -304,13 +325,16 @@ export async function render(root) {
  * Read the generation parameters currently visible in the Generate tab.
  * @param {HTMLElement} root
  * @param {import('../generation-drafts.js').GenerationDraft} draft
- * @returns {{aspectRatio:string,imageSize:string,quality:string}}
+ * @returns {{aspectRatio:string,imageSize:string,quality:string,seed:number|null}}
  */
 export function readGenerationParams(root, draft) {
     const aspectRatio = root.querySelector('#urisAspect')?.value || draft.aspectRatio;
     const imageSize = root.querySelector('#urisImgSize')?.value || draft.imageSize;
     const quality = root.querySelector('#urisQuality')?.value || draft.quality;
-    return { aspectRatio, imageSize, quality };
+    // Deliberately NOT a draft fallback: an empty/garbage field means "random".
+    // Clearing the field must stick, not resurrect the draft seed.
+    const seed = normalizeSeed(root.querySelector('#urisSeed')?.value);
+    return { aspectRatio, imageSize, quality, seed: seed ?? null };
 }
 
 /** Persist the visible editor state, marking only actual prompt changes as manual. */
@@ -601,6 +625,23 @@ export function bindGenerate(root) {
         });
     }
 
+    // Seed has its own persistence path, OUTSIDE the shared `value || d[key]`
+    // loop: an empty field means "random" (null) and clearing must stick, not
+    // resurrect the previous value. The live overlay stays string-only, so no
+    // noteLiveGenerationParams here.
+    root.querySelector('#urisSeed')?.addEventListener('change', async e => {
+        const value = normalizeSeed(e.target.value);
+        try {
+            const scope = activeScope(root);
+            await saveGenerationDefaultByKey('seed', value);
+            if (scope.studio || (scope.msgId != null && getCtx().chat?.[scope.msgId])) {
+                await updateGenerationDraft(scope.chatId, scope.msgId, scope.messageText, d => ({ ...d, seed: value ?? null }));
+            }
+        } catch (err) {
+            reportFailure({ scope: URIS_SCOPES.params, message: `Не удалось сохранить seed: ${err?.message || err}`, toast: true, toastText: `Не удалось сохранить seed: ${err?.message || err}` });
+        }
+    });
+
     // Visual aspect picker: the hidden #urisAspect select stays the state
     // owner (readGenerationParams and the change persistence above are
     // untouched); tiles drive it, the trigger mirrors the pick.
@@ -614,10 +655,8 @@ export function bindGenerate(root) {
                 tile.classList.toggle('uris-aspect-tile-active', tile.dataset.value === current);
                 tile.setAttribute('aria-selected', String(tile.dataset.value === current));
             }
-            const label = aspectBtn.querySelector('span:last-child');
+            const label = aspectBtn.querySelector('.uris-aspect-trigger-label');
             if (label) label.textContent = current;
-            const shape = aspectBtn.querySelector('.uris-aspect-shape');
-            if (shape) shape.style.cssText = aspectShapeStyleFor(current);
         };
         const closeAspectPicker = () => {
             aspectPicker.hidden = true;

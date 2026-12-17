@@ -154,7 +154,13 @@
 .uris-refs-ambiguities { margin: 2px 0 6px; }
 .uris-param { display: inline-flex; align-items: center; gap: 4px; }
 .uris-param-label { font-size: var(--uris-font-xs); color: var(--uris-text-mut); }
-.uris-gen-params select { min-width: 70px; padding: 3px 6px; font-size: var(--uris-font-sm); }
+/* Both control kinds in a params row share one tune: selects AND inputs
+   (#urisSeed) must render the same height/font so the row stays level. */
+.uris-gen-params .text_pole { min-width: 70px; padding: 3px 6px; font-size: var(--uris-font-sm); }
+/* The seed input's uris-w-num width (84px, content-box) renders wider than the
+   row's selects (min-width 70px): border-box + 70px lands it at the exact same
+   visual width (zoom included), so the row reads as one level band. */
+.uris-gen-params input.uris-w-num { box-sizing: border-box; width: 70px; }
 
 /* ── v2.2: prompt-first generation ── */
 .uris-prompt-card {
@@ -505,28 +511,36 @@
    поповер всегда целиком внутри окна, на мобильной раскладке не уезжает
    за край, ширина считается от контейнера, а не от вьюпорта. */
 .uris-gen-params { position: relative; }
+/* Static-size trigger: fixed width, text + caret only (the preview shape
+   would duplicate the active tile) — picking any ratio never resizes the
+   button or shifts the Модель selector beside it. */
 .uris-aspect-trigger {
-    display: inline-flex; align-items: center; gap: 7px;
-    min-width: 72px; padding: 3px 8px; font-size: var(--uris-font-sm);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    width: 96px; flex-shrink: 0; padding: 3px 6px; font-size: var(--uris-font-sm);
     background: var(--uris-surface-btn); border: 1px solid var(--uris-border-soft);
     border-radius: var(--uris-radius-card); color: inherit; cursor: pointer;
 }
 .uris-aspect-trigger:hover { border-color: var(--uris-accent-line); }
+.uris-aspect-trigger-label { width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+/* Caret matches the Модель select's affordance. */
+.uris-aspect-trigger-caret { font-size: 10px; line-height: 1; color: var(--uris-text-mut); }
 .uris-aspect-shape {
     display: inline-block; flex: none;
     border: 1.5px solid var(--uris-text-mut); border-radius: 3px;
 }
-.uris-aspect-trigger .uris-aspect-shape,
 .uris-aspect-tile-active .uris-aspect-shape { border-color: var(--uris-accent); }
-/* Column-pair grid: 2 rows flow column-wise — landscape tile on top, its
-   portrait pair below, one column per pair (1:1/21:9, 5:4/4:5, …). Uniform
-   54px tiles; odd sets leave one open tail slot in the last column. */
+/* Row-flow auto-fill grid: the popover spans the params row (left+right:0
+   against its position:relative parent), tiles wrap to whatever column count
+   fits — no horizontal scroll even in a narrow window. */
 .uris-aspect-picker {
-    position: absolute; top: calc(100% + 4px); left: 0; z-index: 20;
-    display: grid; grid-template-rows: repeat(2, 1fr); grid-auto-flow: column;
-    grid-auto-columns: 54px; gap: 5px;
-    width: max-content; max-width: calc(100% - 8px);
-    overflow-x: auto; padding: 6px; border-radius: var(--uris-radius-card);
+    position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+    gap: 6px;
+    box-sizing: border-box;
+    /* Full width on a narrow panel, a compact ~5-column block on desktop. */
+    max-width: 330px;
+    padding: 6px; border-radius: var(--uris-radius-card);
     background: var(--uris-surface-card); border: 1px solid var(--uris-border-soft);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
@@ -534,23 +548,15 @@
    cascade) — without this guard the picker renders permanently open. */
 .uris-aspect-picker[hidden] { display: none; }
 .uris-aspect-tile {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    width: 54px; min-height: 50px; padding: 4px 2px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    min-height: 54px; padding: 8px 4px;
     background: var(--uris-surface-btn); border: 1px solid var(--uris-border-soft);
     border-radius: var(--uris-radius-card); color: inherit; cursor: pointer;
 }
-/* Shared icon box: every ratio preview centers in the same 24px band, so the
-   labels under 8:1 and 1:1 stand on one baseline. */
-.uris-aspect-tile-icon { height: 24px; display: flex; align-items: center; justify-content: center; }
+/* Fixed-height icon band: the proportional shape (long side 24px) centers in
+   it and never hugs the tile's top edge. */
+.uris-aspect-tile-icon { height: 26px; display: flex; align-items: center; justify-content: center; }
+.uris-aspect-tile-icon .uris-aspect-shape { max-width: 24px; max-height: 24px; }
 .uris-aspect-tile:hover { border-color: var(--uris-accent-line); background: var(--uris-accent-soft); }
 .uris-aspect-tile-active { background: var(--uris-accent-soft); border-color: var(--uris-accent-line); }
 .uris-aspect-tile-label { font-size: var(--uris-font-sm); color: var(--uris-text-strong); }
-/* Narrow screens: pairs wrap into two side-by-side columns instead of a
-   horizontal scroll. */
-@media (max-width: 480px) {
-    .uris-aspect-picker {
-        grid-auto-flow: row; grid-template-rows: none;
-        grid-template-columns: repeat(2, 1fr); width: min(260px, calc(100% - 8px));
-        overflow-x: visible;
-    }
-}

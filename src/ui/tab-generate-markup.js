@@ -5,12 +5,12 @@
  * submission flow live in tab-generate.js, which re-exports everything from
  * here so consumers keep importing from the tab module.
  */
-import { state, escapeHtml, VALID_IMAGE_SIZES } from '../core.js';
+import { state, escapeHtml, normalizeSeed, VALID_IMAGE_SIZES } from '../core.js';
 import { POST_FILTER, getFilter } from '../post-navigator.js';
 import { hashMessage, normalizeTemplateSelection, resolveDraftTemplateId } from '../generation-drafts.js';
 import { STUDIO_CHAT_ID } from '../studio-scope.js';
 import { detectModelFamily, VALID_PARAMS } from '../dispatch-plan.js';
-import { supportedAspectRatiosFor, supportedImageSizesFor } from '../image-model-capabilities.js';
+import { supportedAspectRatiosFor, supportedImageSizesFor, seedFieldFor } from '../image-model-capabilities.js';
 import { renderAmbiguitiesMarkup } from './tab-generate-refs.js';
 
 // ── Prompt-first pure view helpers ──
@@ -196,6 +196,8 @@ export function renderGenerateMarkup(vm) {
                         ${vm.sizeOptions || sizeOptionsFor('', draft.imageSize)}</span>
                     <span class="uris-param"><span class="uris-param-label">Quality</span>
                         <select class="text_pole" id="urisQuality">${vm.qualityOptions || qualityOptionsFor('', draft.quality)}</select></span>
+                    <span class="uris-param"><span class="uris-param-label">Seed</span>
+                        ${vm.seedOptions || seedParamMarkup('', '', draft.seed)}</span>
                 </div>
                 <div class="uris-gen-params">
                     ${chatOnlyParams}
@@ -306,11 +308,22 @@ export function aspectOptionsFor(modelId, current = '', manifestRatios = null) {
 const ASPECT_PREVIEW_MAX_W = 46;
 const ASPECT_PREVIEW_MAX_H = 30;
 
-/** Inline w/h style for the ratio mini-shape, scaled into the preview box. */
-export function aspectShapeStyleFor(value) {
+/** Inline w/h style for the ratio mini-shape, scaled into the preview box.
+ * `maxSide` caps BOTH dimensions proportionally (the trigger's 22px slot) —
+ * the shape keeps its ratio and never exceeds the box. */
+export function aspectShapeStyleFor(value, maxSide = null) {
     const [w, h] = String(value || '').split(':').map(Number);
     const ratio = Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0 ? w / h : 1;
-    const width = Math.max(4, Math.round(Math.min(ASPECT_PREVIEW_MAX_W, ASPECT_PREVIEW_MAX_H * ratio)));
+    const maxW = maxSide ?? ASPECT_PREVIEW_MAX_W;
+    const maxH = maxSide ?? ASPECT_PREVIEW_MAX_H;
+    if (maxSide) {
+        // Single square box: the LONG side fills it, the short side scales
+        // proportionally (4px floor so an 8:1 strip stays visible).
+        const side = Math.max(4, Math.round(maxSide));
+        if (ratio >= 1) return `width:${side}px;height:${Math.max(4, Math.round(side / ratio))}px`;
+        return `width:${Math.max(4, Math.round(side * ratio))}px;height:${side}px`;
+    }
+    const width = Math.max(4, Math.round(Math.min(maxW, maxH * ratio)));
     return `width:${width}px;height:${Math.max(4, Math.round(width / ratio))}px`;
 }
 
@@ -324,39 +337,22 @@ export function aspectShapeStyleFor(value) {
  * @param {string[]|null} [manifestRatios]
  * @returns {string} html
  */
-// Column pairs for the picker grid (2 rows, column flow): [top, bottom].
-// Pairs keep landscape over its portrait counterpart; the square heads
-// column 1 with 21:9 beneath it. A missing half simply drops out.
-const ASPECT_COLUMN_PAIRS = [
-    ['1:1', '21:9'], ['5:4', '4:5'], ['4:3', '3:4'], ['3:2', '2:3'],
-    ['16:9', '9:16'], ['4:1', '1:4'], ['8:1', '1:8'],
-];
-
-/** Reorder the supported set into the column-pair fill order. */
-export function aspectColumnOrder(values) {
-    const set = new Set(values);
-    const ordered = [];
-    for (const [top, bottom] of ASPECT_COLUMN_PAIRS) {
-        if (set.has(top)) ordered.push(top);
-        if (set.has(bottom)) ordered.push(bottom);
-    }
-    for (const value of values) if (!ordered.includes(value)) ordered.push(value);
-    return ordered;
-}
-
 export function aspectParamMarkup(modelId, current = '', manifestRatios = null) {
-    const values = aspectColumnOrder(supportedAspectRatiosFor(modelId, manifestRatios));
+    const values = supportedAspectRatiosFor(modelId, manifestRatios);
     const fallback = values.includes('1:1') ? '1:1' : values[0];
     const known = values.includes(current) ? current : fallback;
-    // Column-pair grid (2 rows, grid-auto-flow: column): each column holds a
-    // landscape/portrait pair, uniform tile sizes everywhere.
+    // Row-flow auto-fill grid (width follows the panel): the canonical order
+    // keeps landscape/portrait pairs adjacent at any column count. Shapes
+    // scale proportionally into the 26px icon box (long side 24px).
     const tiles = values.map(value =>
         `<button type="button" class="uris-aspect-tile${value === known ? ' uris-aspect-tile-active' : ''}" data-value="${value}" role="option" aria-selected="${value === known}">`
-        + `<span class="uris-aspect-tile-icon"><span class="uris-aspect-shape" style="${aspectShapeStyleFor(value)}"></span></span>`
+        + `<span class="uris-aspect-tile-icon"><span class="uris-aspect-shape" style="${aspectShapeStyleFor(value, 24)}"></span></span>`
         + `<span class="uris-aspect-tile-label">${value}</span></button>`).join('');
+    // The trigger carries text + caret only: a preview shape here would
+    // duplicate the active tile (1:1 next to a 1:1 rectangle).
     return `<span class="uris-param uris-aspect-param"><span class="uris-param-label">Стороны</span>`
         + `<button type="button" class="uris-aspect-trigger" id="urisAspectBtn" aria-haspopup="listbox" aria-expanded="false" title="Соотношение сторон">`
-        + `<span class="uris-aspect-shape" style="${aspectShapeStyleFor(known)}"></span><span>${known}</span></button>`
+        + `<span class="uris-aspect-trigger-label">${known}</span><span class="uris-aspect-trigger-caret" aria-hidden="true">▾</span></button>`
         + `<select class="text_pole" id="urisAspect" hidden>${aspectOptionsFor(modelId, current, manifestRatios)}</select>`
         + `<div class="uris-aspect-picker" id="urisAspectPicker" hidden role="listbox" aria-label="Соотношение сторон">${tiles}</div></span>`;
 }
@@ -395,6 +391,24 @@ export function sizeOptionsFor(modelId, current = '', manifestSizes = null) {
 }
 
 /**
+ * Seed input for the «Дополнительно» row, gated by model seed support
+ * (seedFieldFor): unsupported models get a disabled input with the reason,
+ * so the user never types a value the adapter is about to drop. The value
+ * still renders either way — readGenerationParams reads disabled inputs too.
+ * @param {string} modelId
+ * @param {string} contract route.generationContract of the selected connection
+ * @param {number|null} seed current effective seed (null = random)
+ * @param {string[]|null|undefined} [manifestParams] route.capabilities.supportedParameters
+ */
+export function seedParamMarkup(modelId, contract, seed, manifestParams = null) {
+    const value = escapeHtml(String(Number.isSafeInteger(seed) && seed >= 0 ? seed : ''));
+    if (!seedFieldFor(modelId, contract, manifestParams)) {
+        return `<input type="text" class="text_pole uris-w-num" id="urisSeed" value="${value}" placeholder="нет seed" title="Модель не поддерживает seed — каждый запуск будет со случайным сидом" disabled>`;
+    }
+    return `<input type="number" min="0" step="1" inputmode="numeric" class="text_pole uris-w-num" id="urisSeed" value="${value}" placeholder="рандом">`;
+}
+
+/**
  * Render the model select for the params row. Write-through: picking a model
  * updates the connection (globally, for every chat).
  * @param {{connId:string, connName:string, ids:string[], current:string, manual:boolean}|null} choices
@@ -428,15 +442,17 @@ export function renderModelSelectMarkup(choices) {
  * пользователя старше перечитанного chat-конфига, чей patchChatConfig ещё
  * может быть в полёте.
  * @param {{aspectRatio:string,imageSize:string,quality:string}} draft
- * @param {{aspectRatio?:string|null,imageSize?:string|null,quality?:string|null}|null} defaults
+ * @param {{aspectRatio?:string|null,imageSize?:string|null,quality?:string|null,seed?:number|null}|null} defaults
  * @param {{aspectRatio?:string,imageSize?:string,quality?:string}|null} liveParams
- * @returns {{aspectRatio:string,imageSize:string,quality:string}}
+ * @returns {{aspectRatio:string,imageSize:string,quality:string,seed:number|null}}
  */
 export function composeEffectiveParams(draft, defaults, liveParams) {
     return {
         aspectRatio: defaults?.aspectRatio || draft.aspectRatio,
         imageSize: defaults?.imageSize || draft.imageSize,
         quality: defaults?.quality || draft.quality,
+        // `??`, not `||`: seed 0 is a valid default, not a falsy hole.
+        seed: defaults?.seed ?? draft.seed ?? null,
         ...(liveParams || {}),
     };
 }

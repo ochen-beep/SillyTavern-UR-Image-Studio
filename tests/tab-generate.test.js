@@ -207,6 +207,7 @@ test('Generate rows per UI revision #14: Стороны+Модель, Шабло
     const acc = markup.match(/<details[^>]*id="urisGenParamsAcc"[\s\S]*<\/details>/)?.[0] || '';
     assert.match(acc, /id="urisImgSize"/);
     assert.match(acc, /id="urisQuality"/);
+    assert.match(acc, /id="urisSeed"/, 'Seed внутри аккордеона «Дополнительно»');
     assert.match(acc, /id="urisGenerationFlow"/, 'Флоу внутри аккордеона');
     assert.match(acc, /id="urisAutomationMode"/, 'Автоматизация внутри аккордеона');
     // «Флоу генерации» переименован в «Флоу»
@@ -515,16 +516,30 @@ test('readGenerationParams reads current controls with draft fallbacks', () => {
         ['#urisAspect', { value: '16:9' }],
         ['#urisImgSize', { value: '4K' }],
         ['#urisQuality', { value: 'medium' }],
+        ['#urisSeed', { value: '42' }],
     ]);
     const root = { querySelector: selector => controls.get(selector) || null };
-    const draft = { aspectRatio: '1:1', imageSize: '1K', quality: 'auto' };
+    const draft = { aspectRatio: '1:1', imageSize: '1K', quality: 'auto', seed: null };
     assert.deepEqual(readGenerationParams(root, draft), {
-        aspectRatio: '16:9', imageSize: '4K', quality: 'medium',
+        aspectRatio: '16:9', imageSize: '4K', quality: 'medium', seed: 42,
     });
 
     assert.deepEqual(readGenerationParams({ querySelector: () => null }, draft), {
-        aspectRatio: '1:1', imageSize: '1K', quality: 'auto',
+        aspectRatio: '1:1', imageSize: '1K', quality: 'auto', seed: null,
     });
+});
+
+// Seed reads the raw input: an integer rides, an empty/garbage field means
+// "random" (null) — NOT a draft fallback, clearing the field must stick.
+test('readGenerationParams: seed field empty or garbage normalizes to null', () => {
+    const run = value => {
+        const root = { querySelector: selector => selector === '#urisSeed' ? { value } : null };
+        return readGenerationParams(root, { aspectRatio: '1:1', imageSize: '1K', quality: 'auto', seed: 7 }).seed;
+    };
+    assert.equal(run(''), null, 'clearing the field must not fall back to the draft seed');
+    assert.equal(run('abc'), null);
+    assert.equal(run('42'), 42);
+    assert.equal(run('0'), 0);
 });
 
 test('persistVisibleGenerationDraft saves exact visible prompt and parameters with manual origin when changed', async () => {
@@ -1377,31 +1392,51 @@ test('generate markup renders the visual aspect picker for the model set', async
     assert.match(markup, /id="urisAspectBtn"/);
     assert.match(markup, /id="urisAspect" hidden/);
     assert.match(markup, /id="urisAspectPicker" hidden/);
+    // Static trigger: text + caret only — no duplicate preview shape inside
+    // the trigger (the picker tiles already show the ratio visually).
+    assert.match(markup, /id="urisAspectBtn"[^>]*>\s*<span class="uris-aspect-trigger-label">/);
+    assert.match(markup, /uris-aspect-trigger-caret[^>]*>▾</);
+    assert.doesNotMatch(markup, /uris-aspect-shape-slot/);
+    assert.doesNotMatch(markup, /id="urisAspectBtn"[\s\S]{0,200}uris-aspect-shape"/, 'no preview shape inside the trigger');
+    assert.match(css2, /\.uris-aspect-trigger\s*\{[^}]*width:\s*96px/s);
+    assert.match(css2, /\.uris-aspect-trigger\s*\{[^}]*flex-shrink:\s*0/s);
+    assert.match(css2, /\.uris-aspect-trigger-label\s*\{[^}]*width:\s*34px/s);
+    assert.match(css2, /\.uris-aspect-trigger-label\s*\{[^}]*font-variant-numeric:\s*tabular-nums/s);
+    // Tiles: content vertically centered, icon box 26px with the shape capped
+    // at 24px so nothing hugs the tile's top edge.
+    assert.match(css2, /\.uris-aspect-tile\s*\{[^}]*gap:\s*6px/s);
+    assert.match(css2, /\.uris-aspect-tile\s*\{[^}]*padding:\s*8px 4px/s);
+    assert.match(css2, /\.uris-aspect-tile-icon\s*\{[^}]*height:\s*26px/s);
+    assert.match(css2, /\.uris-aspect-tile-icon \.uris-aspect-shape\s*\{[^}]*max-height:\s*24px/s);
+    // Tile shapes scale proportionally into the 24px box (no 46×32 overflows).
+    assert.match(markup, /data-value="16:9"[\s\S]{0,180}style="width:24px;height:14px"/);
+    // The proportional cap works for any box size (tiles use 24px).
+    const { aspectShapeStyleFor } = await import('../src/ui/tab-generate.js');
+    assert.equal(aspectShapeStyleFor('1:1', 24), 'width:24px;height:24px');
+    assert.equal(aspectShapeStyleFor('16:9', 24), 'width:24px;height:14px');
+    assert.equal(aspectShapeStyleFor('1:8', 24), 'width:4px;height:24px');
     // Tiles for the per-model set (no model → core ten): 16:9 selected.
     assert.match(markup, /uris-aspect-tile-active" data-value="16:9"/);
     assert.doesNotMatch(markup, /data-value="1:8"/, 'ultra stays out of the default set');
     assert.equal((markup.match(/data-value="\d+:\d+"/g) || []).length, 10);
-    // 2-row column flow: pairs fill columns (1:1/21:9, 5:4/4:5, …), uniform
-    // tile size (no span classes anywhere).
-    const { aspectColumnOrder } = await import('../src/ui/tab-generate.js');
-    assert.deepEqual(
-        aspectColumnOrder(['1:1', '5:4', '4:5', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '21:9', '4:1', '1:4', '8:1', '1:8']),
-        ['1:1', '21:9', '5:4', '4:5', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '4:1', '1:4', '8:1', '1:8'],
-    );
-    assert.deepEqual(
-        aspectColumnOrder(['1:1', '2:3', '3:2', '3:4', '4:3', '9:16', '16:9']),
-        ['1:1', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16'],
-        '7-set: the square column keeps a single tile',
-    );
-    assert.match(css2, /grid-auto-flow:\s*column/);
-    assert.match(css2, /grid-template-rows:\s*repeat\(2,\s*1fr\)/);
-    assert.match(css2, /\.uris-aspect-tile\s*\{[^}]*width:\s*54px/);
-    assert.doesNotMatch(css2, /grid-column:\s*span/);
+    // Row-flow auto-fill grid that always fits the panel width: no column
+    // flow, no horizontal scroll, uniform tiles; pairs sit side by side in
+    // the canonical order for any column count.
     assert.doesNotMatch(markup, /uris-aspect-tile-span2|uris-aspect-tile-wide/);
-    // Mobile reflow: ≤480px → 2 columns, pairs side by side.
-    assert.match(css2, /@media \(max-width: 480px\)[\s\S]*?\.uris-aspect-picker\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*1fr\)/);
-    // Mini shape previews scale with the ratio (16:9 → 46×26).
-    assert.match(markup, /data-value="16:9"[\s\S]{0,180}style="width:46px;height:26px"/);
+    assert.match(css2, /grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(52px,\s*1fr\)\)/);
+    // Compact desktop block: capped at 330px (~5 columns of 52px tiles), the
+    // narrow panel still gives it full width.
+    assert.match(css2, /\.uris-aspect-picker\s*\{[^}]*max-width:\s*330px/s);
+    assert.match(css2, /\.uris-aspect-picker\s*\{[^}]*box-sizing:\s*border-box/s);
+    assert.doesNotMatch(css2, /\.uris-aspect-picker\s*\{[^}]*overflow-x/s);
+    assert.doesNotMatch(css2, /grid-auto-flow:\s*column/);
+    // No media override for the picker: auto-fill adapts on its own. Split by
+    // @media and cut each fragment at its closing brace (flat rule blocks).
+    const mediaBlocks = css2.split('@media').slice(1);
+    assert.ok(!mediaBlocks.some(block => /\.uris-aspect-picker\s*\{/.test(block.split('\n}')[0])));
+    // Canonical pair order in the markup (1:1, 5:4, 4:5, … — pairs adjacent).
+    const values = Array.from(markup.matchAll(/data-value="(\d+:\d+)"/g)).map(m => m[1]);
+    assert.deepEqual(values, ['1:1', '5:4', '4:5', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '21:9']);
     // Regression: the author display:grid rule defeats the UA [hidden] rule,
     // so the sheet MUST carry the [hidden] guard or the picker renders open.
     assert.match(css2, /\.uris-aspect-picker\[hidden\]\s*\{\s*display:\s*none/);
@@ -1727,19 +1762,29 @@ test('insert-template button warns and keeps the prompt when no template is sele
 // ── composeEffectiveParams: приоритеты параметров (пункт 1.1) ──
 
 test('composeEffectiveParams: chat-дефолты важнее черновика, живой выбор UI — важнее дефолтов', () => {
-    const draft = { aspectRatio: '1:1', imageSize: '1K', quality: 'auto' };
+    const draft = { aspectRatio: '1:1', imageSize: '1K', quality: 'auto', seed: null };
     // Нет дефолтов и нет живого выбора — значения черновика.
-    assert.deepEqual(composeEffectiveParams(draft, {}, null), { aspectRatio: '1:1', imageSize: '1K', quality: 'auto' });
+    assert.deepEqual(composeEffectiveParams(draft, {}, null), { aspectRatio: '1:1', imageSize: '1K', quality: 'auto', seed: null });
     // Chat-дефолт (перечитанный с сервера) перекрывает черновик — прежнее правило.
     assert.deepEqual(
         composeEffectiveParams(draft, { aspectRatio: '16:9', imageSize: null, quality: 'high' }, null),
-        { aspectRatio: '16:9', imageSize: '1K', quality: 'high' },
+        { aspectRatio: '16:9', imageSize: '1K', quality: 'high', seed: null },
     );
     // Живой выбор UI (patchChatConfig в полёте) важнее старого дефолта — фикс 1.1.
     assert.deepEqual(
         composeEffectiveParams(draft, { aspectRatio: '16:9' }, { aspectRatio: '2:3' }),
-        { aspectRatio: '2:3', imageSize: '1K', quality: 'auto' },
+        { aspectRatio: '2:3', imageSize: '1K', quality: 'auto', seed: null },
     );
+});
+
+// Seed rides the same defaults>draft ladder with `??` (never `||`): seed 0 is
+// a valid default and must not be swallowed by falsy collapsing.
+test('composeEffectiveParams: seed через дефолты и черновик, 0 не теряется', () => {
+    const draft = { aspectRatio: '1:1', imageSize: '1K', quality: 'auto', seed: 7 };
+    assert.equal(composeEffectiveParams(draft, {}, null).seed, 7);
+    assert.equal(composeEffectiveParams({ ...draft, seed: null }, { seed: 5 }, null).seed, 5);
+    assert.equal(composeEffectiveParams(draft, { seed: 0 }, null).seed, 0);
+    assert.equal(composeEffectiveParams({ ...draft, seed: null }, {}, null).seed, null);
 });
 
 // ── Guard двойного запуска (пункт 3.2) ──

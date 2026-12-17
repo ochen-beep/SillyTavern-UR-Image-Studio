@@ -155,3 +155,35 @@ export function unsupportedImageSizeReason(modelId, size) {
         ? `модель ${modelId} поддерживает только ${tiers.join('/')}`
         : `модель ${modelId} не имеет параметра размера`;
 }
+
+// ── Seed field gating ──
+//
+// The UI offers the seed input only where the wire can carry it. One function,
+// three sources, manifest first (the same precedence the aspect/size dropdowns
+// follow):
+//   1. A non-empty manifest supportedParameters enum decides per-model —
+//      NanoGpt declares seed for banana-2.1/3 only (4 of 287 live models,
+//      tmp/nano-full.json), OpenRouter for the flux/qwen/seedream families
+//      (16 of 68, tmp/or-images-models.json).
+//   2. Without a manifest the CONTRACT decides. Documented for every model:
+//      pollinations (seed -1..2147483647), naistera (NovelAI tuning,
+//      -1..4294967295), comfyui (%seed% in the workflow). Documented absent:
+//      openai-images (no seed in the /images/generations API reference),
+//      chat-completions (no dialect carries one), gemini (no parameter on any
+//      image surface).
+//   3. Unknown contracts expose nothing — absence of knowledge is not an offer.
+
+const SEED_CONTRACTS = new Set(['pollinations-images', 'naistera', 'comfyui']);
+
+/**
+ * Whether the seed input makes sense for this model on this contract.
+ * @param {string} modelId
+ * @param {string} contract route.generationContract
+ * @param {string[]|null|undefined} [manifestParams] route.capabilities.supportedParameters
+ * @returns {boolean}
+ */
+export function seedFieldFor(modelId, contract, manifestParams = null) {
+    const declared = Array.isArray(manifestParams) ? manifestParams : null;
+    if (declared && declared.length > 0) return declared.includes('seed');
+    return SEED_CONTRACTS.has(String(contract || ''));
+}
