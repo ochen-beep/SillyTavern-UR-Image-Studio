@@ -4,6 +4,36 @@ Notable changes to UR Image Studio. Versions follow `manifest.json` /
 `package.json`. The 0.9.x line was never tagged; its detailed history lives
 in the git log.
 
+## [Unreleased]
+
+### Added
+- Seed as a first-class generation parameter: «Seed» field in Дополнительно
+  (empty = random, 0 is a valid seed), persisted per chat or globally, carried
+  through drafts, queue dedup fingerprint, PNG sidecar and the bridge API
+  (`URIS.generate({ seed })`, garbage is a loud INVALID_PARAMS). The field is
+  shown only for model/provider combinations that accept a seed (manifest
+  first, then provider contract).
+- Visual aspect ratio picker: tile grid with mini proportion previews under a
+  trigger, per-model aspect/size filtering by manifest and family tables,
+  square-first canonical order.
+- OpenRouter probe reads the dedicated image catalog
+  (`/api/v1/images/models`, 69 models) with per-model manifests; seed/size
+  travel on the wire only when the manifest declares them.
+- Pollinations: seed (request and extraBody) and the documented 360p/4k
+  resolution tiers.
+- GPT-image resolution tiers on manifest-less gateways: 1K/2K/4K arithmetic
+  (verified live: 2048x1152, 3840x2160, 1216x2160 exact on elysium/DDT).
+- `complexity` extraBody opt-in for gpt-image-2.6 connections.
+- Seed determinism verified live on pollinations: same seed+prompt returns
+  byte-identical images.
+
+### Fixed
+- A page reload landing inside the connection-card save debounce (400 ms) no
+  longer loses the typed API key: the field commit saves immediately and a
+  sync localStorage stash survives unload, restored on the next form render.
+- Seed 0 no longer collapses to "random" when saved as a generation default.
+- The params row (Размер/Quality/Seed) renders at one height/width/font.
+
 ## [0.10.0] — 2026-11-29
 
 ### Added
