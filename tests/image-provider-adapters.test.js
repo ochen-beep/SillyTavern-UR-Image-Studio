@@ -1163,6 +1163,25 @@ test('openrouter-images sends manifest-gated seed and size, drops them otherwise
   assert.equal(withoutFlags.size, undefined);
 });
 
+// complexity is a documented gpt-image-2.6 parameter (OpenAI API reference;
+// docs/providers/openai-images.md). It is opt-in via the connection card's
+// extraBody: absent there, absent on the wire.
+test('openai-images passes whitelisted extraBody complexity through to generations', async () => {
+  const gen = async extraBody => {
+    const transport = makeTransport(jsonResponse({ data: [{ b64_json: 'cG5n' }] }));
+    await invokeImageProvider({
+      endpoint: 'https://api.example/v1', apiKey: 'secret',
+      connection: { timeoutMs: 4100, ...(extraBody ? { extraBody } : {}) },
+      route: route('openai-images', 'gpt-image-2'),
+      request: { prompt: 'A lighthouse', references: [] }, transport,
+    });
+    return JSON.parse(transport.calls[0].options.body).complexity;
+  };
+  assert.equal(await gen({ complexity: 'high' }), 'high');
+  assert.equal(await gen(undefined), undefined, 'no extraBody — no complexity on the wire');
+});
+
+
 // ── request.seed (first-class, 2026-12-16) ──
 // OpenAI documents NO seed for /images/generations: without a manifest
 // declaring 'seed', a requested seed is dropped with a warning instead of

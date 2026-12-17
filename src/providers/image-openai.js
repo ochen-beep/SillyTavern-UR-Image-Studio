@@ -13,7 +13,8 @@ const DESCRIPTOR = getProviderDescriptor('openai-images');
 
 // extraBody keys accepted by the AniworldAI ImagesRequest schema (NovelAI
 // tuning); other gateways see them only when a connection opts in.
-const EXTRA_BODY_KEYS = ['negative_prompt', 'seed', 'steps', 'guidance_scale'];
+// complexity is the documented gpt-image-2.6 control (OpenAI API reference).
+const EXTRA_BODY_KEYS = ['negative_prompt', 'seed', 'steps', 'guidance_scale', 'complexity'];
 
 // Map all VALID_ASPECT_RATIOS (core.js) to OpenAI-compatible image sizes. The
 // shared table lives in image-base.js (same vocabulary as Pollinations). The
