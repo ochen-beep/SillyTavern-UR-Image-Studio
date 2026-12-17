@@ -66,7 +66,7 @@ test('openai-images sends JSON generations and normalizes URL results', async ()
 
 // ── Resolution tier arithmetic on manifest-less GPT gateways (handoff §5.1) ──
 // Manifest-less gpt-image-2+: the tier scales the ÷16 arithmetic long side
-// (1K→1536, 2K→2048, 4K→the ≤3840×2160 box); 8K/512 are not expressible
+// (1K→1536, 2K→2048, 4K→the ≤3840×2160 box, 512→512 — live-proven); 8K is not expressible
 // without a manifest — the canvas stays 1K-class with a pre-send warning.
 
 test('openai-images scales the manifest-less gpt-image-2 canvas by the resolution tier', async () => {
@@ -99,12 +99,21 @@ test('openai-images scales the manifest-less gpt-image-2 canvas by the resolutio
     assert.equal(result.expectedMegapixels, expectedMp, label);
     assert.deepEqual(result.warnings, [], label);
   }
-  // 8K/512 without a manifest: 1K-class canvas plus a pre-send warning.
-  for (const imageSize of ['8K', '512']) {
+  // 8K without a manifest: 1K-class canvas plus a pre-send warning.
+  for (const imageSize of ['8K']) {
     const { transport, promise } = gen({ aspectRatio: '16:9', imageSize });
     const result = await promise;
     assert.equal(JSON.parse(transport.calls[0].options.body).size, '1536x864', imageSize);
     assert.ok(result.warnings.some(w => w.feature === 'Размер' && w.details.includes(imageSize)), imageSize);
+  }
+  // 512 IS expressible: live elysium probe 2026-12-17 accepted 512x512 and
+  // 512x288 canvases verbatim — the tier scales the arithmetic like 2K/4K.
+  {
+    const { transport, promise } = gen({ aspectRatio: '16:9', imageSize: '512' });
+    const result = await promise;
+    assert.equal(JSON.parse(transport.calls[0].options.body).size, '512x288');
+    assert.deepEqual(result.warnings, []);
+    assert.equal(result.expectedMegapixels, (512 * 288) / 1_000_000);
   }
   // Non-arbitrary model without a manifest: tier not expressible — static slot plus warning.
   const legacyTransport = makeTransport(jsonResponse({ data: [{ url: 'https://cdn.example/r.png' }] }));

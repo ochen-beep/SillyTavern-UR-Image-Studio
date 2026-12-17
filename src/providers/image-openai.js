@@ -8,6 +8,7 @@ import { resolveWireGeometry, resolveWireQuality } from '../wire-params.js';
 import { isCorsProxyAvailable } from '../proxy.js';
 import { probePreflightDelivery } from '../image-transport.js';
 import { editDialectHintFor, noteEditDialectOutcome } from '../delivery-evidence.js';
+import { canvasDowngradeHint } from '../wire-canvas-evidence.js';
 
 const DESCRIPTOR = getProviderDescriptor('openai-images');
 
@@ -82,9 +83,11 @@ const ULTRA_STATIC_SLOT = { '1:4': '1024x1536', '1:8': '1024x1536', '4:1': '1536
 // arithmetic long side instead of dropping the tier silently (handoff §5.1 —
 // "16:9+4K" on elysium/DDT must not stay 1K-class). The canvas box is
 // ≤3840×2160 (OpenAI reference, 2026-12), so the 4K long side is width-limited
-// in landscape and height-limited (2160) in portrait; 8K/512 and unknown tiers
-// are not expressible without a manifest → 1K-class canvas + paramWarning.
-const TIER_LONG_SIDE = new Map([['1K', 1536], ['2K', 2048], ['4K', 3840]]);
+// in landscape and height-limited (2160) in portrait. 512 is expressible too
+// (live elysium probe 2026-12-17: 512x512 and 512x288 canvases returned
+// verbatim); 8K and unknown tiers are not expressible without a manifest →
+// 1K-class canvas + paramWarning.
+const TIER_LONG_SIDE = new Map([['512', 512], ['1K', 1536], ['2K', 2048], ['4K', 3840]]);
 const TIER_BOX_MAX_HEIGHT = 2160;
 
 function requestedTier(request) {
@@ -225,15 +228,19 @@ function hasGeometryManifest(route) {
  * (1216x2160 = 2.63 МП, below the legacy static 6.0 МП bar) is judged against
  * what the arithmetic actually sent instead of a landscape-shaped prior.
  */
-function expectedMegapixelsFor(route, request) {
+function expectedCanvasFor(route, request) {
   if (!ARBITRARY_IMAGE_MODEL.test(String(route?.modelId || ''))) return null;
   if (manifestSpeaksResolution(route)) return null;
   const geometry = wireGeometry(route, request);
   if (geometry.param !== 'size') return null;
   const [width, height] = String(geometry.value || '').split('x').map(Number);
-  return Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
-    ? (width * height) / 1_000_000
-    : null;
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+  return { width, height };
+}
+
+function expectedMegapixelsFor(route, request) {
+  const canvas = expectedCanvasFor(route, request);
+  return canvas ? (canvas.width * canvas.height) / 1_000_000 : null;
 }
 
 function generationBody(route, request, geometry = wireGeometry(route, request), extraBody = null) {
@@ -515,11 +522,13 @@ async function dispatchEditWithDialectChain({ endpoint, route, request, referenc
     noteEditDialectOutcome({ connId: diagnostic.connId, endpoint, dialect, ok, rejectKind }).catch(() => {});
   };
   const readParsed = async response => {
-    const expectedMegapixels = expectedMegapixelsFor(route, request);
+    const expectedCanvas = expectedCanvasFor(route, request);
+    const expectedMegapixels = expectedCanvas ? (expectedCanvas.width * expectedCanvas.height) / 1_000_000 : null;
     return {
       ...parse(await readJsonResponse(response, 'OpenAI Images', authProfileFor(route?.generationContract))),
-      warnings: paramWarnings(route, request),
+      warnings: paramWarnings(route, request, diagnostic),
       ...(expectedMegapixels ? { expectedMegapixels } : {}),
+      ...(expectedCanvas ? { expectedCanvas } : {}),
     };
   };
   // Free key check: GET /models through the same proxy delivery. Needed only
@@ -654,7 +663,7 @@ async function dispatchEditWithDialectChain({ endpoint, route, request, referenc
  * value: it resolves to "omit the parameter", which the provider then fills
  * with its own default, so it never warns.
  */
-function paramWarnings(route, request) {
+function paramWarnings(route, request, diagnostic = null) {
   const warnings = [];
   if (request?.aspectRatio && wireGeometry(route, request).param === null) {
     warnings.push({ feature: 'Стороны', details: `соотношение ${request.aspectRatio} не поддерживается ни манифестом модели, ни таблицей шлюза — геометрия не передана, размер выберет провайдер` });
@@ -679,6 +688,14 @@ function paramWarnings(route, request) {
   }
   // A requested seed the adapter will not send: say so BEFORE the paid POST.
   // Only fires for a valid seed (null = random, never warns).
+  // Gateway memory: this connection already silently downgraded exactly this
+  // canvas — say so BEFORE the user pays again (the post-check shortfall still
+  // fires as the factual verdict).
+  const canvas = expectedCanvasFor(route, request);
+  const hint = canvas && canvasDowngradeHint(diagnostic?.connId, canvas);
+  if (hint) {
+    warnings.push({ feature: 'Размер', details: `канвас ${canvas.width}×${canvas.height} на этом шлюзе уже откатывался (~${hint.actualMegapixels.toFixed(2)} МП вместо ожидаемых ${hint.expectedMegapixels.toFixed(2)}) — повторите с другим тиром/аспектом или примите результат` });
+  }
   if (request?.seed != null && wireSeed(route, request) === undefined) {
     const reason = isDalleModel(route)
       ? 'у dall-e нет параметра seed'
@@ -716,10 +733,12 @@ export async function generateOpenAIImage(input) {
   const geometry = wireGeometry(route, request);
   const payload = generationBody(route, request, geometry, connection?.extraBody);
   const response = await transport.requestJson(generationUrl(endpoint), diagnosticRequestOptions({ method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal }, diagnostic, { bodyKind: 'json', parameterSource: geometry.source, wireFields: ['model', 'prompt', 'n', ...(payload.size ? ['size'] : []), ...(payload.aspect_ratio ? ['aspect_ratio'] : []), ...(payload.resolution ? ['resolution'] : []), ...(payload.quality ? ['quality'] : []), ...(payload.seed !== undefined ? ['seed'] : [])] }), route, connection.timeoutMs);
-  const expectedMegapixels = expectedMegapixelsFor(route, request);
+  const expectedCanvas = expectedCanvasFor(route, request);
+  const expectedMegapixels = expectedCanvas ? (expectedCanvas.width * expectedCanvas.height) / 1_000_000 : null;
   return {
     ...parse(await readJsonResponse(response, 'OpenAI Images', authProfileFor(route?.generationContract))),
-    warnings: paramWarnings(route, request),
+    warnings: paramWarnings(route, request, diagnostic),
     ...(expectedMegapixels ? { expectedMegapixels } : {}),
+    ...(expectedCanvas ? { expectedCanvas } : {}),
   };
 }

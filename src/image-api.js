@@ -14,6 +14,7 @@ import { providerError, assertApiKeyForContract } from './providers/image-base.j
 import { summarizeReference } from './references.js';
 import { aspectDeviates, reducedRatio } from './aspect-ratio.js';
 import { resolutionShortfall } from './image-dimensions.js';
+import { noteCanvasDowngrade } from './wire-canvas-evidence.js';
 import { getDiagnosticSessionId, hashDiagnosticId, recordDiagnosticEvent, flushDiagnosticEvents } from './diagnostic-events.js';
 import { savePendingBrowserRequest, updatePendingBrowserRequest, discardPendingBrowserRequest, dispatchErrorKnown } from './browser-image-recovery.js';
 
@@ -367,6 +368,17 @@ export async function generateImageRequest(imageConnId, request, onStatus, signa
         // озвучен — дублировать факт «параметр проигнорирован» не нужно.
         const sizeShortfall = resolutionShortfall(outWidth, outHeight, snapshot.imageSize, { expectedMegapixels: result?.expectedMegapixels || null });
         const alreadyWarnedAboutSize = Array.isArray(result?.warnings) && result.warnings.some(item => item?.feature === 'Размер');
+        // Remember the downgrade so the adapter can warn BEFORE the next paid
+        // POST for the same canvas (wire-canvas-evidence pre-send warning).
+        if (sizeShortfall && result?.expectedCanvas) {
+            const { width, height } = result.expectedCanvas;
+            void noteCanvasDowngrade({
+                connId: imageConnId,
+                canvas: { width, height },
+                expectedMegapixels: sizeShortfall.minMegapixels,
+                actualMegapixels: sizeShortfall.megapixels,
+            }).catch(() => {});
+        }
         if (sizeShortfall && !alreadyWarnedAboutSize) {
             result.warnings = [...(Array.isArray(result?.warnings) ? result.warnings : []), {
                 feature: 'Размер',
