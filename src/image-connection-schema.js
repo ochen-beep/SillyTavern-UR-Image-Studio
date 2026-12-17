@@ -355,6 +355,9 @@ function normalizeConnectionDetected(value, legacyRoutes = [], legacyCheckedAt =
         const qualityValues = Array.isArray(item.qualityValues)
             ? item.qualityValues.filter(value => typeof value === 'string').map(value => value.trim().slice(0, 64)).filter(Boolean).slice(0, 64)
             : [];
+        const aliases = Array.isArray(item.aliases)
+            ? item.aliases.filter(value => typeof value === 'string').map(value => value.trim().slice(0, 64)).filter(Boolean).slice(0, 64)
+            : [];
         const aspectRatios = Array.isArray(item.aspectRatios)
             ? item.aspectRatios.filter(value => typeof value === 'string').map(value => value.trim().slice(0, 64)).filter(Boolean).slice(0, 64)
             : [];
@@ -372,6 +375,7 @@ function normalizeConnectionDetected(value, legacyRoutes = [], legacyCheckedAt =
             ...(imageSizes.length ? { imageSizes } : {}),
             ...(aspectRatios.length ? { aspectRatios } : {}),
             ...(qualityValues.length ? { qualityValues } : {}),
+            ...(aliases.length ? { aliases } : {}),
             ...(imageGeneration !== null ? { imageGeneration } : {}),
             ...(source ? { source } : {}),
             ...(provider ? { provider } : {}),

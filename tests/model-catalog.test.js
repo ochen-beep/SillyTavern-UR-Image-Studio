@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { normalizeModelCatalog } = await import('../src/model-catalog.js');
+const { normalizeModelCatalog, matchCatalogModel } = await import('../src/model-catalog.js');
 
 // Fixtures mirror the LIVE NanoGpt image catalog (GET /api/v1/images/models,
 // bytes captured 2026-12-16) and the OpenRouter image-catalog descriptor
@@ -103,4 +103,36 @@ test('OpenRouter image catalog: per-modality objects count as image output, desc
     assert.deepEqual(entries[0].imageSizes, ['1k', '2k', '4k', '8k']);
     assert.deepEqual(entries[0].aspectRatios, ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9']);
     assert.equal(entries[0].qualityValues, undefined);
+});
+
+// ── Pollinations catalog aliases (2026-12-17) ──
+// Pollinations moved to publisher/model ids with an `aliases` field; saved
+// selections made under the old short ids ('flux', 'nanobanana-2') must keep
+// resolving against the canonical entry.
+
+test('boundedEntry preserves string aliases with the list limits', () => {
+    const { entries } = normalizeModelCatalog([{
+        id: 'black-forest-labs/flux.1-schnell',
+        output_modalities: ['image'],
+        aliases: ['flux', 42, null, '', 'zimage'],
+    }], { imageOnly: true, source: 'pollinations-image-models', provider: 'pollinations' });
+    assert.deepEqual(entries[0].aliases, ['flux', 'zimage'], 'non-strings and empties drop, strings survive');
+
+    const many = Array.from({ length: 70 }, (_, i) => `a${i}`);
+    const { entries: capped } = normalizeModelCatalog([{ id: 'x/y', output_modalities: ['image'], aliases: many }], { imageOnly: true });
+    assert.equal(capped[0].aliases.length, 64, 'aliases truncate at the list cap');
+    // no aliases field — none stored
+    const { entries: bare } = normalizeModelCatalog([{ id: 'a/b', output_modalities: ['image'] }], { imageOnly: true });
+    assert.equal('aliases' in bare[0], false);
+});
+
+test('matchCatalogModel resolves by modelId or alias, case-insensitively', () => {
+    const meta = [{ modelId: 'black-forest-labs/flux.1-schnell', aliases: ['flux', 'Flux-Schnell'] }];
+    assert.equal(matchCatalogModel('black-forest-labs/flux.1-schnell', meta)?.modelId, meta[0].modelId);
+    assert.equal(matchCatalogModel('flux', meta)?.modelId, meta[0].modelId, 'saved alias resolves');
+    assert.equal(matchCatalogModel('flux-schnell', meta)?.modelId, meta[0].modelId, 'alias case-insensitive');
+    assert.equal(matchCatalogModel('BLACK-FOREST-LABS/FLUX.1-SCHNELL', meta)?.modelId, meta[0].modelId);
+    assert.equal(matchCatalogModel('unknown', meta), null);
+    assert.equal(matchCatalogModel('flux', null), null);
+    assert.equal(matchCatalogModel(undefined, meta), null);
 });

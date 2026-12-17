@@ -349,3 +349,21 @@ test('detected model aspect-ratio manifest reaches route.capabilities', async ()
     assert.ok(plan, 'dispatch plan resolves');
     assert.deepEqual(plan.route.capabilities.aspectRatios, ['1:1', '1:2', '2:1', '9:21', '21:9']);
 });
+
+test('saved alias selections resolve against catalog aliases (pollinations rename)', () => {
+    // A selection saved under the short id before the catalog renamed entries
+    // to publisher/model ids must still match via the entry's aliases.
+    const plan = resolveDispatchPlan({
+        endpoint: 'https://gen.pollinations.ai',
+        model: { id: 'flux' },
+        detected: {
+            apiShape: 'pollinations',
+            modelIds: ['black-forest-labs/flux.1-schnell'],
+            modelMetadata: [{ modelId: 'black-forest-labs/flux.1-schnell', aliases: ['flux'], imageGeneration: true, maxReferences: 3 }],
+        },
+    });
+    assert.equal(plan.dialect, 'pollinations-images');
+    // The pollinations route hardcodes references:unsupported, so the visible
+    // effect of the alias match is the metadata-backed generate verdict.
+    assert.equal(plan.route.capabilities.generate, 'supported', 'metadata entry matched via alias');
+});

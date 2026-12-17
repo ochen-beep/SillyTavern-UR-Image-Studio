@@ -24,6 +24,7 @@ import {
     classifyModelCapability,
     resolveDispatchPlan,
 } from '../dispatch-plan.js';
+import { matchCatalogModel } from '../model-catalog.js';
 import { reportFailure, URIS_SCOPES } from '../error-pool.js';
 import { isStudioActive, STUDIO_CHAT_ID, STUDIO_MSG_ID } from '../studio-scope.js';
 
@@ -117,15 +118,18 @@ export async function resolveModelChoices(loadConnection = getConnection) {
     const metadata = Array.isArray(conn?.detected?.modelMetadata) ? conn.detected.modelMetadata : [];
     const binding = await loadChatConfig();
     const chatModel = binding.config.generationDefaults?.modelId || '';
-    const chatClassification = chatModel ? classifyModelCapability(chatModel, metadata.find(item => item?.modelId === chatModel) || {}) : null;
-    const validChatModel = chatModel && chatClassification?.kind !== 'non-image' && (!catalogIds.length || catalogIds.includes(chatModel)) ? chatModel : '';
+    // Alias-aware: a selection saved under an old short id ('flux') matches a
+    // renamed publisher/model entry ('black-forest-labs/flux.1-schnell').
+    const chatMeta = chatModel ? matchCatalogModel(chatModel, metadata) : null;
+    const chatClassification = chatModel ? classifyModelCapability(chatModel, chatMeta || {}) : null;
+    const validChatModel = chatModel && chatClassification?.kind !== 'non-image' && (!catalogIds.length || catalogIds.includes(chatModel) || chatMeta) ? chatModel : '';
     const current = validChatModel || (state.settings?.useParametersForAllChats === true
         ? (state.settings.globalGenerationDefaults?.modelId || '') : '') || conn?.model?.id || '';
-    const currentClassification = current ? classifyModelCapability(current, metadata.find(item => item?.modelId === current) || {}) : null;
+    const currentClassification = current ? classifyModelCapability(current, matchCatalogModel(current, metadata) || {}) : null;
     const manual = !current || (ids.length > 0 && !ids.includes(current));
     // The selected model's manifest enums (route.capabilities sources) —
     // narrow the Стороны/Размер dropdowns before the family tables.
-    const manifestModel = metadata.find(item => item?.modelId === current) || null;
+    const manifestModel = matchCatalogModel(current, metadata);
     const manifestAspectRatios = manifestModel?.aspectRatios || null;
     const manifestImageSizes = manifestModel?.imageSizes ?? null;
     const manifestSupportedParameters = manifestModel?.supportedParameters || null;

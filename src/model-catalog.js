@@ -133,6 +133,7 @@ function boundedEntry(item, { source = 'generic-models', provider = 'generic', f
         references: referenceState(input),
         ...(maxReferences(input) !== null ? { maxReferences: maxReferences(input) } : {}),
         ...(supportedParameters(input).length ? { supportedParameters: supportedParameters(input) } : {}),
+        ...(list(input.aliases).length ? { aliases: list(input.aliases) } : {}),
         ...(parameterValues(input, 'resolutions').length ? { imageSizes: parameterValues(input, 'resolutions').map(value => value.toLowerCase()) } : {}),
         ...(parameterValues(input, 'aspect_ratio').length ? { aspectRatios: parameterValues(input, 'aspect_ratio') } : {}),
         ...(parameterValues(input, 'quality').length ? { qualityValues: parameterValues(input, 'quality').map(value => value.toLowerCase()) } : {}),
@@ -175,3 +176,33 @@ export function normalizeModelCatalog(payload, options = {}) {
     return { shape, entries, modelIds: entries.map(entry => entry.modelId) };
 }
 
+
+/**
+ * Find a catalog entry by canonical modelId OR by one of its aliases.
+ * Pollinations renamed entries to publisher/model ids while keeping the old
+ * short ids as aliases — selections saved under 'flux' must keep resolving
+ * against 'black-forest-labs/flux.1-schnell'. Case-insensitive on both
+ * levels, exact wins over case-folded (mirrors the old two-pass lookup).
+ * @param {string|undefined} modelId saved selection
+ * @param {Array<{modelId:string, aliases?:string[]}|object>|null|undefined} metadata catalog entries
+ * @returns {object|null} the matched entry or null
+ */
+export function matchCatalogModel(modelId, metadata) {
+    if (!modelId) return null;
+    if (!Array.isArray(metadata)) return null;
+    const wanted = String(modelId).trim();
+    if (!wanted) return null;
+    const wantedLower = wanted.toLowerCase();
+    let folded = null;
+    for (const item of metadata) {
+        if (!item || typeof item !== 'object') continue;
+        const id = String(item.modelId || '').trim();
+        if (id === wanted) return item;
+        if (!folded && id.toLowerCase() === wantedLower) folded = item;
+        if (Array.isArray(item.aliases)) {
+            if (item.aliases.includes(wanted)) return item;
+            if (!folded && item.aliases.some(alias => String(alias || '').trim().toLowerCase() === wantedLower)) folded = item;
+        }
+    }
+    return folded;
+}

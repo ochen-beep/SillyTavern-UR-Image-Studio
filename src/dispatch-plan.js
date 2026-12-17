@@ -17,6 +17,7 @@
  * resolved one and offer an override when auto-resolution misfires.
  */
 import { CONTRACTS, CHAT_COMPLETIONS_IMAGE_CONFIGS } from './image-connection-schema.js';
+import { matchCatalogModel } from './model-catalog.js';
 import { effectiveReferenceCap } from './reference-limits.js';
 
 // ── Model families ──
@@ -250,10 +251,9 @@ export function resolveDispatchPlan(connection, options = {}) {
         dialect = alternatives[0];
     }
 
-    const detectedModel = Array.isArray(detected.modelMetadata)
-        ? detected.modelMetadata.find(item => item?.modelId === modelId)
-            || detected.modelMetadata.find(item => String(item?.modelId || '').toLowerCase() === String(modelId).toLowerCase())
-        : null;
+    // Alias-aware: selections saved under old short ids resolve against
+    // renamed publisher/model entries (pollinations rename, 2026-12).
+    const detectedModel = matchCatalogModel(modelId, detected.modelMetadata);
     const pollinationsRoute = dialect === CONTRACTS.POLLINATIONS_IMAGES;
     const naisteraRoute = dialect === CONTRACTS.NAISTERA;
     const providerMax = detectedModel && Number.isSafeInteger(detectedModel.maxReferences)
@@ -358,9 +358,7 @@ function normalizedMetadata(metadata) {
 }
 
 function metadataForModel(modelId, metadata) {
-    const list = Array.isArray(metadata) ? metadata : [];
-    const wanted = String(modelId).toLowerCase();
-    return list.find(item => String(item?.modelId || item?.id || '').trim().toLowerCase() === wanted) || {};
+    return matchCatalogModel(modelId, metadata) || {};
 }
 
 function outputModalities(metadata) {
