@@ -1,5 +1,5 @@
 // @ts-check
-import { imageResultFromValue, providerError, readJsonResponse, authProfileFor, referencesFor, requireInvocation, diagnosticRequestOptions, ASPECT_SIZES } from './image-base.js';
+import { imageResultFromValue, providerError, readJsonResponse, authProfileFor, referencesFor, requireInvocation, diagnosticRequestOptions, mergeWhitelistedExtraBody, ASPECT_SIZES } from './image-base.js';
 import { resolveEndpoint } from '../endpoint-utils.js';
 import { getProviderDescriptor } from '../provider-descriptors.js';
 
@@ -41,7 +41,7 @@ function quality(route, value) {
     return Array.isArray(declared) && !declared.includes(value) ? undefined : value;
 }
 
-function body(route, request) {
+function body(route, request, connection) {
     const payload = {
         model: route.modelId,
         prompt: String(request?.prompt || ''),
@@ -61,7 +61,9 @@ function body(route, request) {
     const selectedQuality = quality(route, request?.quality);
     if (selectedQuality) payload.quality = selectedQuality;
     if (typeof request?.safe === 'boolean' && supports(route, 'safe')) payload.safe = request.safe;
-    return payload;
+    const seed = request?.seed;
+    if (Number.isSafeInteger(seed) && seed >= 0 && supports(route, 'seed')) payload.seed = seed;
+    return mergeWhitelistedExtraBody(payload, connection?.extraBody, ['seed']);
 }
 
 function parse(payload) {
@@ -78,7 +80,7 @@ export async function generatePollinationsImage(input) {
     const token = validatePollinationsToken(apiKey);
     const references = parsedReferences ?? referencesFor(request);
     if (references.length) throw providerError('REFERENCES_UNSUPPORTED', 'Pollinations image generation does not accept references in this route.');
-    const payload = body(route, request);
+    const payload = body(route, request, connection);
     const response = await transport.requestJson(
         generationUrl(endpoint),
         diagnosticRequestOptions({

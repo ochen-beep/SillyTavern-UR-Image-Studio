@@ -47,7 +47,7 @@ export const PROVIDER_DESCRIPTORS = Object.freeze({
         }),
         parameters: Object.freeze({
             quality: Object.freeze(['standard', 'hd', 'low', 'medium', 'high']),
-            resolution: Object.freeze(['1k', '2k', '480p', '720p', '768p', '1080p']),
+            resolution: Object.freeze(['1k', '2k', '360p', '480p', '720p', '768p', '1080p', '4k']),
         }),
     }),
     // Naistera tokens are issued by the Telegram bot and have no documented

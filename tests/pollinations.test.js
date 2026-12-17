@@ -147,6 +147,36 @@ test('Pollinations adapter normalizes documented resolution and rejects unsuppor
     assert.equal(body.quality, undefined);
 });
 
+// Seed pass-through: request.seed rides when the manifest allows it (no
+// supportedParameters = permissive), extraBody.seed is the connection-card
+// escape hatch and must never clobber an adapter-built seed.
+test('Pollinations sends request.seed when the manifest allows and extraBody.seed as opt-in', async () => {
+    const run = async (route, request, connection = {}) => {
+        const calls = transport(response({ data: [{ b64_json: 'cG5n' }] }));
+        await invokeImageProvider({
+            endpoint: 'https://gen.pollinations.ai', apiKey: 'sk_live_test',
+            connection: { timeoutMs: 31000, ...connection }, route, request, transport: calls,
+        });
+        return JSON.parse(calls.calls[0].options.body).seed;
+    };
+    assert.equal(await run(route(), { prompt: 'x', references: [], seed: 7 }), 7);
+    assert.equal(await run(route(), { prompt: 'x', references: [], seed: 0 }), 0);
+    const manifestRoute = { ...route(), capabilities: { ...route().capabilities, supportedParameters: ['size'] } };
+    assert.equal(await run(manifestRoute, { prompt: 'x', references: [], seed: 7 }), undefined);
+    assert.equal(await run(route(), { prompt: 'x', references: [] }, { extraBody: { seed: 42 } }), 42);
+});
+
+test('Pollinations accepts the documented 360p and 4k resolution tiers', async () => {
+    for (const tier of ['360p', '4k']) {
+        const calls = transport(response({ data: [{ b64_json: 'cG5n' }] }));
+        await invokeImageProvider({
+            endpoint: 'https://gen.pollinations.ai', apiKey: 'sk_live_test', route: route('flux'),
+            request: { prompt: 'A lighthouse', imageSize: tier, references: [] }, transport: calls,
+        });
+        assert.equal(JSON.parse(calls.calls[0].options.body).resolution, tier);
+    }
+});
+
 test('reference byte budget rejects oversized image and aggregate payload', () => {
     const largePayload = 'A'.repeat(Math.ceil((MAX_REFERENCE_BYTES_PER_IMAGE + 4) * 4 / 3 / 4) * 4);
     const one = `data:image/png;base64,${largePayload}`;
