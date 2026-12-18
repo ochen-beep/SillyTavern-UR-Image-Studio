@@ -1147,28 +1147,36 @@ test('gemini-native: 2.5 generation has no size parameter, so imageSize is dropp
   assert.match(result.warnings[0].details, /не имеет параметра размера/);
 });
 
-// OpenRouter images: seed and size ride only when the model's manifest
-// declares them (supportedParameters flags — the live catalog exposes them
-// without value enums); 0 seed is a real value and must not be dropped.
-test('openrouter-images sends manifest-gated seed and size, drops them otherwise', async () => {
+// OpenRouter images: seed rides only when the model's manifest declares it
+// (supportedParameters flag). The tier travels as `resolution` in the
+// manifest's own casing: the catalog normalizer lowercases enums while URIS
+// tiers arrive uppercase, and the old raw compare never matched — so the tier
+// was silently dropped on every OpenRouter route (audit 2026-12-18). `size`
+// is deliberately NOT used as a carrier: every live model that declares it
+// also declares resolution, and size conflicts with aspect_ratio on some
+// providers (HTTP 400).
+test('openrouter-images sends the tier as resolution with a case-insensitive manifest match', async () => {
   const gen = async (capabilities, request) => {
     const transport = makeTransport(jsonResponse({ data: [{ b64_json: 'cG5n', media_type: 'image/png' }] }));
-    await invokeImageProvider({
+    const result = await invokeImageProvider({
       endpoint: 'https://openrouter.ai/api/v1', apiKey: 'or-key',
       connection: { timeoutMs: 4100 },
       route: route('openrouter-images', 'google/gemini-nano-banana-3', { capabilities }),
       request: { prompt: 'A lighthouse', aspectRatio: '1:1', ...request }, transport,
     });
-    return JSON.parse(transport.calls[0].options.body);
+    return { body: JSON.parse(transport.calls[0].options.body), warnings: result.warnings };
   };
-  const withBoth = await gen({ supportedParameters: ['seed', 'size', 'aspect_ratio'], references: 'unsupported' }, { seed: 5, imageSize: '1024x1024' });
-  assert.equal(withBoth.seed, 5);
-  assert.equal(withBoth.size, '1024x1024');
-  const zeroSeed = await gen({ supportedParameters: ['seed'], references: 'unsupported' }, { seed: 0 });
-  assert.equal(zeroSeed.seed, 0);
-  const withoutFlags = await gen({ supportedParameters: ['aspect_ratio'], references: 'unsupported' }, { seed: 5, imageSize: '1024x1024' });
-  assert.equal(withoutFlags.seed, undefined);
-  assert.equal(withoutFlags.size, undefined);
+  const cap = { supportedParameters: ['seed', 'resolution', 'size', 'aspect_ratio'], imageSizes: ['1k', '2k', '4k', '8k'], references: 'unsupported' };
+  const tier = await gen(cap, { imageSize: '2K' });
+  assert.equal(tier.body.resolution, '2K', 'lowercased catalog enum matches the uppercase URIS tier');
+  assert.equal(tier.body.size, undefined, 'size is not a tier carrier');
+  const seed = await gen(cap, { seed: 0 });
+  assert.equal(seed.body.seed, 0, 'seed 0 is a real value');
+  const outside = await gen(cap, { imageSize: '512' });
+  assert.equal(outside.body.resolution, undefined, 'tier outside the manifest enum stays home');
+  const noFlags = await gen({ supportedParameters: ['aspect_ratio'], references: 'unsupported' }, { seed: 5, imageSize: '2K' });
+  assert.equal(noFlags.body.seed, undefined);
+  assert.equal(noFlags.body.resolution, undefined);
 });
 
 // complexity is a documented gpt-image-2.6 parameter (OpenAI API reference;

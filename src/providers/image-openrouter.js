@@ -31,7 +31,11 @@ export async function generateOpenRouterImage(input) {
   const supports = name => !supported || supported.has(name);
   const supportsValue = (name, value, capability) => {
     const allowed = route?.capabilities?.[capability];
-    return supports(name) && (!Array.isArray(allowed) || allowed.includes(value));
+    // The catalog normalizer lowercases enums while URIS tiers arrive
+    // uppercase ('2K'): a raw compare never matched, so the tier was silently
+    // dropped on every OpenRouter route.
+    return supports(name) && (!Array.isArray(allowed)
+      || allowed.some(item => String(item).toLowerCase() === String(value).toLowerCase()));
   };
   if (references.length && !supports('input_references')) {
     throw providerError('REFERENCES_UNSUPPORTED', 'Selected OpenRouter route does not advertise reference image support.');
@@ -39,8 +43,10 @@ export async function generateOpenRouterImage(input) {
   const payload = {
     model: route.modelId, prompt: String(request?.prompt || ''), n: 1,
     ...(typeof providerTag === 'string' && providerTag ? { provider: { only: [providerTag], allow_fallbacks: false } } : {}),
+    // The tier rides as `resolution` only. `size` is not a carrier: every live
+    // model declaring it also declares resolution, and size conflicts with
+    // aspect_ratio on some providers (HTTP 400).
     ...(typeof request?.imageSize === 'string' && supportsValue('resolution', request.imageSize, 'imageSizes') ? { resolution: request.imageSize } : {}),
-    ...(typeof request?.imageSize === 'string' && request.imageSize.trim() && supports('size') && !supportsValue('resolution', request.imageSize, 'imageSizes') ? { size: request.imageSize } : {}),
     ...(typeof request?.aspectRatio === 'string' && supportsValue('aspect_ratio', request.aspectRatio, 'aspectRatios') ? { aspect_ratio: request.aspectRatio } : {}),
     ...(typeof request?.quality === 'string' && supportsValue('quality', request.quality, 'qualityValues') ? { quality: request.quality } : {}),
     ...(Number.isSafeInteger(request?.seed) && request.seed >= 0 && supports('seed') ? { seed: request.seed } : {}),
@@ -58,7 +64,6 @@ export async function generateOpenRouterImage(input) {
     refs: (request?.references || []).map(summarizeReference),
     parameters: {
       resolution: payload.resolution || null,
-      size: payload.size || null,
       aspect_ratio: payload.aspect_ratio || null,
       quality: payload.quality || null,
       seed: payload.seed ?? null,
