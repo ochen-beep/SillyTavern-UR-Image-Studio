@@ -5,7 +5,9 @@ import { makeFakeDocument } from './fake-dom.js';
 
 const { document, root } = makeFakeDocument();
 globalThis.document = document;
-globalThis.window = { location: { origin: 'http://localhost:8000' }, dispatchEvent: () => {} };
+const lsBacking = new Map();
+const localStorage = { getItem: k => lsBacking.get(k) ?? null, setItem: (k, v) => lsBacking.set(k, String(v)), removeItem: k => lsBacking.delete(k) };
+globalThis.window = { location: { origin: 'http://localhost:8000' }, dispatchEvent: () => {}, localStorage, addEventListener() {} };
 globalThis.SillyTavern = {
     getContext: () => ({ extensionSettings: {}, saveSettingsDebounced: () => {}, getRequestHeaders: () => ({}) }),
     libs: { localforage: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} } },
@@ -41,8 +43,17 @@ function flush(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
 beforeEach(() => {
     root.innerHTML = '';
+    lsBacking.clear();
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     state.settings = { ...defaultSettings, accordionState: {} };
 });
+
+/** Fire the page-level visibility guard the way a browser would. */
+function goHidden() {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    for (const l of document._docListeners.filter(x => x.type === 'visibilitychange')) l.fn();
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+}
 
 // ── Rendering: visible surface is endpoint + key + probe + model ──
 
@@ -240,6 +251,69 @@ test('consumeApiKeyBackup returns the stash once and removes it', () => {
     assert.equal(consumeApiKeyBackup(undefined, storage), null);
     assert.equal(consumeApiKeyBackup('browser-1', null), null);
     assert.equal(consumeApiKeyBackup('browser-1', { getItem: () => null, removeItem: () => {} }), null);
+});
+
+// Audit 2026-12-18. The pagehide stash is a one-shot rescue for a real unload.
+// Backgrounding (tab switch) is not an unload: the async save lands, so no
+// stash may be written there — a leftover stash resurrected an OLDER key over
+// a newer one on the next page load.
+test('backgrounding the tab flushes the pending save without leaving a stash', async () => {
+    const store = new Map();
+    const deps = { saveConnection: async i => i, setConnectionApiKey: async (id, k) => store.set(id, k), rerender: () => {}, saveDebounceMs: 20 };
+    const d = baseDraft({ apiKey: '' });
+    const form = mount(d);
+    bindServerConnectionForm(form, d, deps);
+    const input = form.querySelector('.uris-server-api-key');
+    input.value = 'abc';
+    input.dispatchEvent({ type: 'input' });
+    goHidden();
+    await flush(40);
+    assert.equal(store.get('browser-1'), 'abc', 'pending save flushed on background');
+    assert.equal(localStorage.getItem('uris_key_backup:browser-1'), null, 'backgrounding must not stash');
+});
+
+test('a stash left by a real unload is cleared once the key is actually saved', async () => {
+    const store = new Map();
+    const deps = { saveConnection: async i => i, setConnectionApiKey: async (id, k) => store.set(id, k), rerender: () => {}, saveDebounceMs: 20 };
+    // session 1: stash survives a killed unload, next session restores and saves
+    localStorage.setItem('uris_key_backup:browser-1', 'abc');
+    const d = baseDraft({ apiKey: '' });
+    const form = mount(d);
+    bindServerConnectionForm(form, d, deps);
+    await flush(40);
+    assert.equal(store.get('browser-1'), 'abc', 'stash restored into the store');
+    assert.equal(localStorage.getItem('uris_key_backup:browser-1'), null, 'stash consumed for good');
+    // the user then types a newer key: nothing may bring the old one back
+    form.querySelector('.uris-server-api-key').value = 'xyz';
+    form.querySelector('.uris-server-api-key').dispatchEvent({ type: 'change' });
+    await flush(40);
+    assert.equal(store.get('browser-1'), 'xyz');
+    assert.equal(d.apiKey, 'xyz');
+});
+
+test('a successful key save spends any rescue stash left for that card', async () => {
+    const store = new Map();
+    const deps = { saveConnection: async i => i, setConnectionApiKey: async (id, k) => store.set(id, k), rerender: () => {}, saveDebounceMs: 20 };
+    const d = baseDraft({ apiKey: 'old' });
+    const form = mount(d);
+    bindServerConnectionForm(form, d, deps);
+    // a stash appears after this bind (bfcache-style restore) — the next
+    // successful save must clear it
+    localStorage.setItem('uris_key_backup:browser-1', 'old');
+    form.querySelector('.uris-server-api-key').value = 'new';
+    form.querySelector('.uris-server-api-key').dispatchEvent({ type: 'change' });
+    await flush(40);
+    assert.equal(store.get('browser-1'), 'new');
+    assert.equal(localStorage.getItem('uris_key_backup:browser-1'), null, 'stash spent by the successful save');
+});
+
+test('re-binding a card replaces its page-level guards instead of stacking them', () => {
+    const deps = { saveConnection: async i => i, setConnectionApiKey: async () => {}, rerender: () => {}, saveDebounceMs: 20 };
+    for (let i = 0; i < 5; i++) {
+        const d = baseDraft({});
+        bindServerConnectionForm(mount(d), d, deps);
+    }
+    assert.equal(document._docListeners.filter(l => l.type === 'visibilitychange').length, 1, 'one page-level guard, however many re-binds');
 });
 
 test('committing the key field (change) persists it immediately, without the debounce window', async () => {

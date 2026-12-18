@@ -391,6 +391,28 @@ export function consumeApiKeyBackup(id, storage = (typeof window !== 'undefined'
     return value || null;
 }
 
+function stashApiKeyBackup(id, value) {
+    try { window?.localStorage?.setItem(`uris_key_backup:${id}`, value || ''); } catch { /* quota/private mode */ }
+}
+
+function clearApiKeyBackup(id) {
+    try { window?.localStorage?.removeItem(`uris_key_backup:${id}`); } catch { /* best-effort */ }
+}
+
+// One page-level guard pair for EVERY connection card. Each bind replaces the
+// card's entry, so re-renders never stack listeners (the old per-bind
+// listeners were never removed and grew with every API-tab render).
+const pendingKeySaves = new Map(); // card key -> (mode) => void
+let keySaveGuardsBound = false;
+function bindKeySaveGuards() {
+    if (keySaveGuardsBound) return;
+    keySaveGuardsBound = true;
+    window?.addEventListener?.('pagehide', () => pendingKeySaves.forEach(flush => flush('unload')));
+    document.addEventListener?.('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') pendingKeySaves.forEach(flush => flush('background'));
+    });
+}
+
 export function bindServerConnectionForm(form, draft, dependencies = {}) {
     const update = dependencies.saveConnection || saveConnection;
     const remove = dependencies.deleteConnection || deleteConnection;
@@ -417,8 +439,13 @@ export function bindServerConnectionForm(form, draft, dependencies = {}) {
         // The API key lives in browser-local storage and is saved independently
         // so a metadata validation gap (e.g. mid-edit timeout) never blocks it.
         if (draft.id) {
-            try { await saveKey(draft.id, draft.apiKey || ''); }
-            catch (error) { draft.errorMessage = error?.message || 'API key save failed'; notifyError(error); }
+            try {
+                await saveKey(draft.id, draft.apiKey || '');
+                // The key is stored for real: a rescue stash from an earlier
+                // unload is spent. Left in place it could resurrect an older
+                // key over a newer one on a later page load.
+                clearApiKeyBackup(draft.id);
+            } catch (error) { draft.errorMessage = error?.message || 'API key save failed'; notifyError(error); }
         }
         try {
             await update(collectSavePayload(draft));
@@ -468,18 +495,18 @@ export function bindServerConnectionForm(form, draft, dependencies = {}) {
     // window lost the typed API key. Three narrow guards close it:
     //   1. committing the key field (change = blur/Enter) persists the key
     //      outright — the pending debounced save is absorbed into it;
-    //   2. pagehide stashes the still-unsaved key into localStorage
-    //      SYNCHRONOUSLY: the async doSave() fired at unload does not survive
-    //      page teardown (live-verified — the IDB write gets killed), while a
-    //      sync localStorage write is guaranteed to land;
+    //   2. a REAL unload (pagehide) stashes the still-unsaved key into
+    //      localStorage synchronously: the async doSave() fired at teardown
+    //      does not survive it (live-verified), a sync write does. Backgrounding
+    //      is not an unload — there the async save lands, so it only flushes;
+    //      stashing would leave a rescue copy that a later load could
+    //      resurrect over a newer key (audit 2026-12-18);
     //   3. the next form bind consumes the stash and persists the key for
-    //      real (async is safe outside unload). Typing itself still debounces:
-    //      a localforage write per keystroke is waste.
-    const flushPendingSave = () => {
+    //      real. Typing itself still debounces: a localforage write per
+    //      keystroke is waste.
+    const flushPendingSave = (mode = 'background') => {
         if (!saveTimer) return;
-        if (draft.id && window?.localStorage?.setItem) {
-            try { window.localStorage.setItem(`uris_key_backup:${draft.id}`, draft.apiKey || ''); } catch { /* quota/private mode */ }
-        }
+        if (mode === 'unload' && draft.id) stashApiKeyBackup(draft.id, draft.apiKey);
         clearTimeout(saveTimer);
         saveTimer = undefined;
         void doSave();
@@ -490,12 +517,11 @@ export function bindServerConnectionForm(form, draft, dependencies = {}) {
         saveTimer = undefined;
         void doSave();
     });
-    window?.addEventListener?.('pagehide', flushPendingSave);
-    document.addEventListener?.('visibilitychange', () => {
-        // Backgrounding is not an unload: the async save reliably lands, no
-        // sync stash needed.
-        if (document.visibilityState === 'hidden') flushPendingSave();
-    });
+    const guardKey = draft.id || draft.draftId;
+    if (guardKey) {
+        bindKeySaveGuards();
+        pendingKeySaves.set(guardKey, flushPendingSave);
+    }
     const stash = consumeApiKeyBackup(draft.id);
     if (stash && draft.id) {
         draft.apiKey = stash;
