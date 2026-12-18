@@ -150,6 +150,13 @@ test('resolution shortfall (пункт 1.2): 4K запрос → 1 МП выда
         assert.equal(event.details.requested, '4K');
         assert.equal(event.details.width, 1024);
         assert.equal(event.details.height, 1024);
+        // The downgrade is remembered with the TRUE expected area (3840×2160),
+        // not the 0.8× shortfall threshold — the pre-send warning quotes it.
+        const { canvasDowngradeHint } = await import('../src/wire-canvas-evidence.js');
+        const hint = canvasDowngradeHint('browser-image', { width: 3840, height: 2160 });
+        assert.ok(hint, 'downgrade remembered for the requested canvas');
+        assert.equal(hint.expectedMegapixels, (3840 * 2160) / 1_000_000);
+        assert.equal(hint.actualMegapixels, (1024 * 1024) / 1_000_000);
     } finally {
         if (originalCreateImageBitmap) globalThis.createImageBitmap = originalCreateImageBitmap;
         else delete globalThis.createImageBitmap;

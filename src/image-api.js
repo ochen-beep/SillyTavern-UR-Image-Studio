@@ -375,7 +375,7 @@ export async function generateImageRequest(imageConnId, request, onStatus, signa
             void noteCanvasDowngrade({
                 connId: imageConnId,
                 canvas: { width, height },
-                expectedMegapixels: sizeShortfall.minMegapixels,
+                expectedMegapixels: result.expectedMegapixels,
                 actualMegapixels: sizeShortfall.megapixels,
             }).catch(() => {});
         }
