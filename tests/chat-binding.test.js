@@ -90,6 +90,14 @@ test('generationDefaults normalize seed through core normalizeSeed', () => {
     assert.equal(normalizeSeed(''), null);
     assert.equal(normalizeSeed(null), null);
     assert.equal(normalizeSeed(2 ** 53), null);
+    // Garbage of other JS types must not coerce into a valid seed (a persisted
+    // or imported `true`/`[]` used to become 1/0 through Number()).
+    for (const garbage of [true, false, [], [5], {}, () => 1, '0x10', '7px', '-1', 'NaN']) {
+        assert.equal(normalizeSeed(garbage), null, String(garbage));
+    }
+    // what a <input type="number"> can legitimately yield
+    assert.equal(normalizeSeed('1e3'), 1000);
+    assert.equal(normalizeSeed('1.9'), 1);
 
     const binding = chatBinding.normalizeChatBinding({
         schemaVersion: 5,

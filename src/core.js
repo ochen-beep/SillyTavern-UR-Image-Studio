@@ -120,7 +120,14 @@ export const VALID_IMAGE_SIZES = ['512','1K','2K','4K','8K'];
  * @returns {number|null}
  */
 export function normalizeSeed(value) {
-    if (value === null || value === undefined || value === '') return null;
+    // Only a real number or a decimal string counts. A bare Number() would
+    // coerce other types into plausible seeds out of persisted or imported
+    // garbage (true → 1, [] → 0, '0x10' → 16).
+    if (typeof value === 'string') {
+        if (!/^\s*\d+(?:\.\d+)?(?:e\d+)?\s*$/i.test(value)) return null;
+    } else if (typeof value !== 'number') {
+        return null;
+    }
     const n = Number(value);
     if (!Number.isFinite(n)) return null;
     const int = Math.trunc(n);
