@@ -519,12 +519,14 @@ async function dispatchEditWithDialectChain({ endpoint, route, request, referenc
     if (!diagnostic?.connId) return;
     noteEditDialectOutcome({ connId: diagnostic.connId, endpoint, dialect, ok, rejectKind }).catch(() => {});
   };
-  const readParsed = async response => {
+  // seedDroppedOnEdit: the two /images/edits legs (multipart, JSON) carry no
+  // seed; the img2img generations leg does (generationBody builds it).
+  const readParsed = async (response, { seedDroppedOnEdit = true } = {}) => {
     const expectedCanvas = expectedCanvasFor(route, request);
     const expectedMegapixels = expectedCanvas ? (expectedCanvas.width * expectedCanvas.height) / 1_000_000 : null;
     return {
       ...parse(await readJsonResponse(response, 'OpenAI Images', authProfileFor(route?.generationContract))),
-      warnings: paramWarnings(route, request, diagnostic),
+      warnings: paramWarnings(route, request, diagnostic, { seedDroppedOnEdit }),
       ...(expectedMegapixels ? { expectedMegapixels } : {}),
       ...(expectedCanvas ? { expectedCanvas } : {}),
     };
@@ -558,7 +560,9 @@ async function dispatchEditWithDialectChain({ endpoint, route, request, referenc
   };
   const runImg2imgLeg = async previousError => {
     try {
-      const parsed = await readParsed(await sendGenerationsImageEdit({ endpoint, route, request, references, transport, headers, signal, connection, diagnostic }));
+      const parsed = await readParsed(
+        await sendGenerationsImageEdit({ endpoint, route, request, references, transport, headers, signal, connection, diagnostic }),
+        { seedDroppedOnEdit: false });
       note('img2img', true);
       return parsed;
     } catch (imgError) {
@@ -578,7 +582,9 @@ async function dispatchEditWithDialectChain({ endpoint, route, request, referenc
   const hint = auto ? editDialectHintFor(connection) : null;
   // Experience: img2img is accepted — go straight to it, without revisiting dead dialects.
   if (hint === 'img2img-proxy') {
-    return await readParsed(await sendGenerationsImageEdit({ endpoint, route, request, references, transport, headers, signal, connection, diagnostic }))
+    return await readParsed(
+      await sendGenerationsImageEdit({ endpoint, route, request, references, transport, headers, signal, connection, diagnostic }),
+      { seedDroppedOnEdit: false })
       .then(parsed => { note('img2img', true); return parsed; });
   }
   // Experience: JSON is accepted — go straight to JSON proxy-first; rejected → img2img.
@@ -661,7 +667,7 @@ async function dispatchEditWithDialectChain({ endpoint, route, request, referenc
  * value: it resolves to "omit the parameter", which the provider then fills
  * with its own default, so it never warns.
  */
-function paramWarnings(route, request, diagnostic = null) {
+function paramWarnings(route, request, diagnostic = null, { seedDroppedOnEdit = false } = {}) {
   const warnings = [];
   if (request?.aspectRatio && wireGeometry(route, request).param === null) {
     warnings.push({ feature: 'Стороны', details: `соотношение ${request.aspectRatio} не поддерживается ни манифестом модели, ни таблицей шлюза — геометрия не передана, размер выберет провайдер` });
@@ -693,6 +699,12 @@ function paramWarnings(route, request, diagnostic = null) {
   const hint = canvas && canvasDowngradeHint(diagnostic?.connId, canvas);
   if (hint) {
     warnings.push({ feature: 'Размер', details: `канвас ${canvas.width}×${canvas.height} на этом шлюзе уже откатывался (~${hint.actualMegapixels.toFixed(2)} МП вместо ожидаемых ${hint.expectedMegapixels.toFixed(2)}) — повторите с другим тиром/аспектом или примите результат` });
+  }
+  // Edits with references: the multipart and JSON /images/edits legs carry no
+  // seed (unverified on that endpoint — strict gateways reject unknown members
+  // on edits), so a seed the manifest accepts on generations is dropped here.
+  if (seedDroppedOnEdit && request?.seed != null && wireSeed(route, request) !== undefined) {
+    warnings.push({ feature: 'Seed', details: `seed ${request.seed} не передаётся при редактировании с референсами — параметр не подтверждён для /images/edits, сид будет случайным` });
   }
   if (request?.seed != null && wireSeed(route, request) === undefined) {
     const reason = isDalleModel(route)

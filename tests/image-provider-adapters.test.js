@@ -1147,6 +1147,35 @@ test('gemini-native: 2.5 generation has no size parameter, so imageSize is dropp
   assert.match(result.warnings[0].details, /не имеет параметра размера/);
 });
 
+// Edits with references: the multipart and JSON /images/edits legs do not
+// carry seed (unverified on that endpoint — strict gateways reject unknown
+// members on edits), so a seed the manifest would have accepted on generations
+// is dropped. It used to vanish silently there; the warning names it.
+test('openai-images edit legs warn when a manifest-valid seed cannot ride', async () => {
+  const run = async connection => {
+    const transport = makeTransport(jsonResponse({ data: [{ b64_json: 'cG5n' }] }));
+    const result = await invokeImageProvider({
+      endpoint: 'https://api.example/v1', apiKey: 'secret', connection,
+      route: route('openai-images', 'nano-banana-2.1', { capabilities: { supportedParameters: ['seed', 'aspect_ratio'], references: 'supported' } }),
+      request: { prompt: 'Edit', seed: 42, references: [{ dataUrl: PNG }] }, transport,
+    });
+    return result.warnings.filter(w => w.feature === 'Seed');
+  };
+  for (const connection of [{ timeoutMs: 4100 }, { timeoutMs: 4100, editProtocol: 'json' }]) {
+    const seedWarnings = await run(connection);
+    assert.equal(seedWarnings.length, 1, JSON.stringify(connection));
+    assert.match(seedWarnings[0].details, /редактирован/i);
+  }
+  // No seed requested — no warning at all on edits.
+  const quiet = makeTransport(jsonResponse({ data: [{ b64_json: 'cG5n' }] }));
+  const result = await invokeImageProvider({
+    endpoint: 'https://api.example/v1', apiKey: 'secret', connection: { timeoutMs: 4100 },
+    route: route('openai-images', 'nano-banana-2.1', { capabilities: { supportedParameters: ['seed'], references: 'supported' } }),
+    request: { prompt: 'Edit', references: [{ dataUrl: PNG }] }, transport: quiet,
+  });
+  assert.deepEqual(result.warnings, []);
+});
+
 // OpenRouter images: seed rides only when the model's manifest declares it
 // (supportedParameters flag). The tier travels as `resolution` in the
 // manifest's own casing: the catalog normalizer lowercases enums while URIS
