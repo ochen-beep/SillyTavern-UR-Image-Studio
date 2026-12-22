@@ -31,7 +31,7 @@ export function refEditorBodyHtml(ref, { deleteLabel = 'Удалить карт�
             </button>
             <div class="uris-editor-preview-actions">
                 <button class="uris-btn uris-btn-subtle uris-ed-crop"><i class="fa-solid fa-crop-simple"></i> Обрезать</button>
-                <button class="uris-btn uris-btn-subtle uris-ed-replace"><i class="fa-solid fa-image"></i> Заменить картинку</button>
+                <button class="uris-btn uris-btn-subtle uris-ed-replace"><i class="fa-solid fa-image"></i> Заменить</button>
             </div>
         </div>
         <input type="file" class="uris-ed-file" accept="image/*" hidden>

@@ -1,13 +1,15 @@
 /* Launcher button (QR bar) + floating FAB. Split from style.css (hygiene 2026-10-25); imported by the root sheet. */
 
-/* ── Launcher в quick-reply bar ──
-   Квадрат задан явно, как у соседних лаунчеров в баре и у собственного FAB.
-   Без фиксации ширины она складывалась из advance-ширины глифа 🎨 (у разных
-   эмодзи-шрифтов она разная), паддингов и рамки ST, а высота — из строки:
-   кнопка лишь случайно выходила квадратной и «плыла» при смене эмодзи-шрифта,
-   зума или темы. Селектор с двумя id нужен, чтобы перебить паддинг ST
-   (`#qr--bar > .qr--buttons .qr--button { padding: 3px 5px }`): при фиксированной
-   рамке он не влияет на габарит, но сжимает контентную область под глиф. */
+/* ── Launcher in the quick-reply bar ──
+   The square is set explicitly, like the neighboring launchers in the bar and
+   our own FAB. Without a pinned width it was composed of the 🎨 glyph's
+   advance width (different across emoji fonts), paddings and the ST border,
+   while the height came from the line: the button was only accidentally
+   square and "drifted" when the emoji font, zoom or theme changed. The
+   two-id selector is needed to override the ST padding
+   (`#qr--bar > .qr--buttons .qr--button { padding: 3px 5px }`): with a fixed
+   border it does not affect the size but squeezes the content area under the
+   glyph. */
 #uris_launcher,
 #qr--bar #uris_launcher,
 #qr--popout #uris_launcher {
@@ -18,13 +20,14 @@
 }
 #uris_launcher.uris_launcher_active { background: var(--uris-accent); }
 
-/* ── Плавающая кнопка (FAB) ──
-   Перенос из DS Comments. Слой --uris-z-fab намеренно ВЫШЕ чужих панелей и
-   фабов (2998–2999 у Glosses / DS Comments) и НИЖЕ хрома ST (дроверы 3000,
-   top-bar 3005): кнопка остаётся видимой и кликабельной, когда панель другого
-   расширения накрывает её точку, но физически не может перекрыть настройки
-   таверны. Модалки (3500) и лайтбокс (5000) перекрывают её димом. Позиция
-   клэмпится ниже топ-бара (floating-launcher.js). */
+/* ── Floating button (FAB) ──
+   Ported from DS Comments. The --uris-z-fab layer is deliberately ABOVE other
+   panels and FABs (2998–2999 for Glosses / DS Comments) and BELOW ST chrome
+   (drawers 3000, top-bar 3005): the button stays visible and clickable when
+   another extension's panel covers its spot, but can never physically cover
+   the tavern settings. Modals (3500) and the lightbox (5000) cover it with
+   their dim. The position is clamped below the top bar
+   (floating-launcher.js). */
 .uris_fab {
     position: fixed; z-index: var(--uris-z-fab);
     width: 36px; height: 36px; border-radius: 50%;
@@ -32,6 +35,10 @@
     background: var(--uris-surface-btn);
     border: 1px solid var(--uris-border);
     color: var(--uris-text-strong);
+    /* Display glyph outside the typography system (like the "+" tiles and the
+       mobile "back" arrow): the FAB lives outside the window and deliberately
+       does NOT react to the "Font size" slider (--uris-font-scale), otherwise
+       the 36×36 button falls apart. Do not tokenize. */
     font-size: 16px;
     box-shadow: 0 4px 16px rgba(0,0,0,.5);
     cursor: pointer; user-select: none;
@@ -48,11 +55,12 @@
     color: var(--uris-accent);
 }
 .uris_fab.uris_fab_dragging { transition: none !important; cursor: grabbing !important; }
-/* will-change для драга не нужен: left/top — layout-свойства, композитором
-   не двигаются (пустой хинт), а transform занят пульсом uris-pulse. */
+/* will-change is not needed for dragging: left/top are layout properties the
+   compositor does not move (an empty hint), and transform is taken by the
+   uris-pulse animation. */
 
-/* Пульс генерации — на обоих лаунчерах (класс вешает floating-launcher.js по
-   событиям uris:stage2-start/end). */
+/* Generation pulse — on both launchers (the class is set by
+   floating-launcher.js on uris:stage2-start/end events). */
 .uris_fab.uris_generating, #uris_launcher.uris_generating {
     animation: uris-pulse 1.4s ease-in-out infinite; will-change: transform;
 }
@@ -60,6 +68,6 @@
 @media (prefers-reduced-motion: reduce) {
     .uris_fab.uris_generating, #uris_launcher.uris_generating { animation: none; opacity: 0.8; will-change: auto; }
 }
-/* Спиннеры гасятся одним консолидированным блоком в КОНЦЕ файла (см. конец
-   style.css): правила-источники стоят позже этого места, и при равной
-   специфичности каскад отдал бы им animation обратно. */
+/* Spinners are silenced by one consolidated block at the END of style.css
+   (see its tail): the source rules stand later than this point, and at equal
+   specificity the cascade would give animation back to them. */

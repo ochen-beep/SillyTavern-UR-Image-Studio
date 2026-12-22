@@ -1,4 +1,4 @@
-/* UR Image Studio — стили */
+/* UR Image Studio — styles */
 
 
 /* Component sheets — import order preserves the original section order. */
@@ -12,25 +12,26 @@
 @import url('styles/overlays.css');
 
 /* ── Design tokens ──
-   Визуальная система под дизайн-макет из Фигмы. Палитра остаётся адаптивной:
-   цветовой акцент --uris-accent ссылается на --SmartThemeQuoteColor, поэтому
-   в любой ST-теме подсветка вкладок/чипов/кнопок идёт в цвет темы. Поверхности
-   и границы — нейтральные серые, совместимые с любым акцентом. */
+   Visual system based on the Figma design mock. The palette stays adaptive:
+   the --uris-accent color refers to --SmartThemeQuoteColor, so in any ST theme
+   the tab/chip/button highlights follow the theme color. Surfaces and borders
+   are neutral grays compatible with any accent. */
 :root {
     --uris-label-w: 90px;
 
-    /* ── Слои (z-index) ──
-       Ориентиры SillyTavern: панели-дроверы 3000 (#left-nav-panel, .fillRight),
-       nav-toggle/bg_menu 3001, топ-бар и шелл настроек 3005, легаси-диалоги
-       #dialogue_popup 9999; новые <dialog>-попапы ST живут в top layer и выше
-       любого z-index. Полоса 2990–2999 свободна от ST и занята расширениями:
-       чужие панели и FAB (Glosses / DS Comments) стоят на 2998–2999.
-       Отсюда: окно URIS живёт НИЖЕ чужих панелей (не перекрывает другие
-       расширения), а FAB — ВЫШЕ них (иначе кнопка исчезает, когда панель
-       расширения накрывает её точку) и при этом НИЖЕ хрома ST, чтобы никогда
-       не перекрывать настройки таверны. Модалки — уже осознанно поверх хрома.
-       Порядок строгий: window < ghost < fab < modal < lightbox < modal-top.
-       Контракт закреплён в tests/popup-viewport-css.test.js. */
+    /* ── Layers (z-index) ──
+       SillyTavern landmarks: drawer panels 3000 (#left-nav-panel, .fillRight),
+       nav-toggle/bg_menu 3001, top bar and settings shell 3005, legacy dialogs
+       #dialogue_popup 9999; the new ST <dialog> popups live in the top layer,
+       above any z-index. The 2990–2999 band is free of ST and occupied by
+       extensions: other panels and FABs (Glosses / DS Comments) sit at
+       2998–2999. Hence: the URIS window lives BELOW other panels (does not
+       cover other extensions), while the FAB lives ABOVE them (otherwise the
+       button disappears when another extension's panel covers its spot) and
+       still BELOW ST chrome, so it never covers the tavern settings. Modals
+       are deliberately above the chrome. Strict order:
+       window < ghost < fab < modal < lightbox < modal-top.
+       Contract pinned in tests/popup-viewport-css.test.js. */
     --uris-z-window: 2990;
     --uris-z-ghost: 2992;
     --uris-z-fab: 2999;
@@ -38,7 +39,7 @@
     --uris-z-lightbox: 5000;
     --uris-z-modal-top: 5100;
 
-    /* Поверхности (нейтральный серый) */
+    /* Surfaces (neutral gray) */
     --uris-bg: #1c1c1c;
     --uris-surface-header: #141414;
     --uris-surface-tabs: #1a1a1a;
@@ -46,22 +47,31 @@
     --uris-surface-btn: #252525;
     --uris-surface-btn-hover: #2d2d2d;
 
-    /* Границы */
-    --uris-border: #3a3a3a;
-    --uris-border-soft: #2a2a2a;
+    /* Borders. --uris-border-soft is the section-divider tier: #2a2a2a melted
+       into --uris-bg (#1c1c1c) and section blocks blurred into each other.
+       #3a3a3a keeps the divider quieter than the control-border tier
+       (--uris-border was #3a3a3a too, now #454545). */
+    --uris-border: #454545;
+    --uris-border-soft: #3a3a3a;
 
-    /* Текст */
+    /* Text. --uris-text-dim is the hint tier (disabled affordances, quiet
+       counters); #666 gave 3.0:1 on --uris-bg — below WCAG AA for the 10px
+       hints. #8a8a8a gives ~4.6:1, hints read without squinting. */
     --uris-text-strong: #d4d4d4;
     --uris-text-mut: #888;
-    --uris-text-dim: #666;
+    --uris-text-dim: #8a8a8a;
 
-    /* Акцент — адаптивен к теме ST */
-    --uris-accent: var(--SmartThemeQuoteColor, #5a9e3a);
+    /* Accent — adaptive to the ST theme. ST stores --SmartThemeQuoteColor as
+       the theme's quote_text_color, which carries alpha (e.g. rgba(103,238,181,.76)).
+       Alpha is intended for quote text; as a solid fill (.uris-btn-primary)
+       it lets the light textarea/pole background through and the white label
+       stops reading. Mix against white so the accent is always opaque. */
+    --uris-accent: color-mix(in srgb, var(--SmartThemeQuoteColor, #5a9e3a) 100%, white);
     --uris-accent-soft:  color-mix(in srgb, var(--uris-accent) 18%, transparent);
     --uris-accent-line:  color-mix(in srgb, var(--uris-accent) 45%, transparent);
     --uris-accent-hover: color-mix(in srgb, var(--uris-accent) 28%, transparent);
 
-    /* Состояния ошибок */
+    /* Error states */
     --uris-err: #e05050;
     --uris-err-bg: #1e1010;
     --uris-err-border: #4a2020;
@@ -69,28 +79,28 @@
     --uris-err-line:  color-mix(in srgb, var(--uris-err) 35%, transparent);
     --uris-err-hover: color-mix(in srgb, var(--uris-err) 25%, transparent);
 
-    /* Предупреждения - адаптивны к ST --warning-color, единый янтарь
-       (раньше было три разных: #fc6 / #e6b800 / var(--warning-color)). */
+    /* Warnings — adaptive to ST --warning-color, one amber for the whole
+       system (there used to be three: #fc6 / #e6b800 / var(--warning-color)). */
     --uris-warn: var(--warning-color, #e6b800);
     --uris-warn-soft: color-mix(in srgb, var(--uris-warn) 12%, transparent);
     --uris-warn-line: color-mix(in srgb, var(--uris-warn) 35%, transparent);
 
-    /* Ритм */
+    /* Rhythm */
     --uris-radius: 4px;
     --uris-radius-card: 6px;
     --uris-radius-pill: 999px;
-    /* Радиус «хрома»: само окно и диалоги поверх него (пикер, мобильные шиты). */
+    /* "Chrome" radius: the window itself and dialogs above it (picker, mobile sheets). */
     --uris-radius-window: 10px;
     --uris-gap: 6px;
     --uris-pad: 8px;
 
-    /* Размер шрифта для тела вкладок (макет — компактнее прежнего 13px).
-       --uris-font-scale — множитель «Размера шрифта» из вкладки «Настройки»
-       (второй регулятор рядом с --uris-scale): через эти переменные
-       масштабируются размеры текста и иконок. em-размеры (.uris_hint и т.п.)
-       масштабируются по наследству от window/компонентов. Вне токенов остаются
-       только display-глифы (крупные «+» плиток, стрелка «назад» на мобиле) и
-       .uris-error-badge — его литералы прикалены tests/badge-css.test.js. */
+    /* Font size for the tab body (mock — more compact than the old 13px).
+       --uris-font-scale is the "Font size" multiplier from the Settings tab
+       (a second control next to --uris-scale): text and icon sizes scale
+       through these variables. em sizes (.uris_hint etc.) scale by inheritance
+       from window/components. Outside the tokens remain only display glyphs
+       (the large "+" of add tiles, the mobile "back" arrow) and
+       .uris-error-badge — its literals are pinned by tests/badge-css.test.js. */
     --uris-font-scale: 1;
     --uris-font: calc(12px * var(--uris-font-scale, 1));
     --uris-font-sm: calc(11px * var(--uris-font-scale, 1));
@@ -98,9 +108,9 @@
     --uris-font-label: calc(9px * var(--uris-font-scale, 1));
     --uris-icon: calc(16px * var(--uris-font-scale, 1));
 
-    /* Прозрачности: четыре ступени вместо россыпи .35–.9 (приглушение иконок,
-       недоступные элементы, приглушённый текст, «полускрытое»). Иконки —
-       var(--uris-icon), лёгкая белая вуаль ховеров — var(--uris-tint-hover). */
+    /* Opacities: four steps instead of a scatter of .35–.9 (dimming icons,
+       disabled elements, muted text, "half-hidden"). Icons — var(--uris-icon),
+       the light white hover veil — var(--uris-tint-hover). */
     --uris-o-40: .4;
     --uris-o-50: .5;
     --uris-o-70: .7;
@@ -108,10 +118,11 @@
     --uris-tint-hover: rgba(255, 255, 255, .03);
 }
 
-/* Fallback для старых WebView без color-mix (Chromium <111): tint нельзя
-   вывести из живого акцента - откат к зелёному/красному фолбэку (прежнее
-   поведение). Сами --uris-accent/--uris-warn - простые var()-ссылки,
-   работают везде; откатываются только производные color-mix. */
+/* Fallback for old WebViews without color-mix (Chromium <111): tints cannot
+   be derived from the live accent — roll back to the green/red fallback
+   (previous behavior). --uris-accent/--uris-warn themselves are plain var()
+   references, they work everywhere; only the derived color-mix values roll
+   back. */
 @supports not (color: color-mix(in srgb, red, blue)) {
     :root {
         --uris-accent-soft:  rgba(90, 158, 58, 0.18);
@@ -126,23 +137,35 @@
 }
 
 
-/* ── Плавающее окно ── */
+/* ── Floating window ── */
 .uris-window {
     position: fixed; top: 80px; right: 20px;
-    width: 460px; height: 560px; min-width: 320px; min-height: 360px;
-    /* Принудительно непрозрачный фон. Раньше брали --SmartThemeBlurTintColor
-       (с фолбэком на --uris-bg), но в прозрачных ST-темах этот tint - rgba с
-       низкой альфой, и фоллбэк не срабатывает (переменная-то задана). Окно
-       становилось «стеклянным», а т.к. backdrop-filter не добавлен, а у
-       контентных контейнеров (.uris-body, аккордеоны, .uris-gen-params,
-       .uris-refs-grid-wrap) нет своего фона - они просвечивали насквозь до
-       чата. Фиксируем непрозрачный --uris-bg, как у шапки/вкладок/карточек. */
+    width: 460px; height: 560px;
+    /* min(Xpx, 100%) — the minimum never exceeds the viewport: an extreme
+       browser zoom can shrink the CSS viewport below 320×360, and a bare
+       min-height would override the height clampWindowGeometry wrote inline
+       (when CSS min > max fight, min wins). 100% on position:fixed = viewport
+       minus scrollbars (100vw would slide under them).
+       max(100%) is the same guarantee on the ceiling: inline geometry saved
+       under a bigger viewport (resize drag, another monitor, browser zoom-out)
+       must not overflow the screen during the gap before the JS re-clamp runs
+       (resize is debounced 200ms) or if a theme breaks the listeners. The JS
+       clamp stays the exact enforcer — this only bounds the worst case. */
+    min-width: min(320px, 100%); min-height: min(360px, 100%);
+    max-width: 100%; max-height: 100%;
+    /* Force an opaque background. We used to take --SmartThemeBlurTintColor
+       (with a --uris-bg fallback), but in transparent ST themes that tint is
+       an rgba with low alpha and the fallback never fires (the variable is
+       set). The window turned "glassy", and since backdrop-filter is absent
+       and the content containers (.uris-body, accordions, .uris-gen-params,
+       .uris-refs-grid-wrap) have no background of their own, the chat showed
+       through. Pin the opaque --uris-bg, same as header/tabs/cards. */
     box-sizing: border-box;
     background: var(--uris-bg);
-    /* Текст — наш постоянный токен, не --SmartThemeBodyColor: фон окна
-       зафиксирован тёмным (см. выше), а BodyColor светлых тем рассчитан на
-       светлый фон (MEMO давал 4.0:1 — ниже WCAG AA). На тёмных темах разницы
-       нет: там BodyColor ≈ --uris-text-strong. */
+    /* Text — our constant token, not --SmartThemeBodyColor: the window
+       background is pinned dark (see above), while light themes' BodyColor is
+       tuned for a light background (MEMO gave 4.0:1 — below WCAG AA). On dark
+       themes there is no difference: there BodyColor ≈ --uris-text-strong. */
     color: var(--uris-text-strong);
     border: 1px solid var(--SmartThemeBorderColor, var(--uris-border-soft));
     border-radius: var(--uris-radius-window); z-index: var(--uris-z-window);
@@ -157,29 +180,31 @@
     padding: 8px 12px; cursor: move; user-select: none;
     background: var(--uris-surface-header); flex-shrink: 0;
     border-bottom: 1px solid var(--uris-border-soft);
-    /* Жест перетаскивания принадлежит окну, а не скроллу страницы: без этого
-       палец на шапке листает чат под окном (pointer-обработчик в window.js).
-       На мобиле окно на весь экран и не двигается — там правило перекрыто
+    /* The drag gesture belongs to the window, not the page scroll: without
+       this a finger on the header scrolls the chat under the window (pointer
+       handler in window.js). On mobile the window is fullscreen and does not
+       move — there the rule is overridden by
        `#urisWindow.uris-mobile .uris-header { touch-action: pan-y }`. */
     touch-action: none;
 }
-/* Шапка без заголовка: слева пусто — место под будущие элементы; действия
-   держатся у правого края независимо от того, что появится слева. */
+/* Header without a title: the left side stays empty — room for future
+   elements; actions stay at the right edge no matter what appears on the left. */
 .uris-header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .uris-icon-btn { background: none; border: none; color: inherit; cursor: pointer; font-size: var(--uris-icon); padding: 2px 6px; }
-/* «✕» шапки — единственная кнопка без своего hover-правила была «мёртвой» на
-   наведение; бейджи QUEUE/INFO исключены — у них реакция через opacity. */
+/* The header "✕" was the only button without its own hover rule and was dead
+   on hover; the QUEUE/INFO badges are excluded — they react via opacity. */
 .uris-icon-btn:not(.uris-error-badge):hover { color: var(--uris-text-strong); background: var(--uris-surface-btn); border-radius: var(--uris-radius); }
 
-/* ── Вкладки ── */
-/* Бар — горизонтальный скролл-контейнер и на десктопе, не только в мобильном
-   media query: вкладки (flex:1) не сжимаются ниже min-content, и при узком
-   плавающем окне переполняют бар. С overflow-x: visible они обрезались
-   .uris-window { overflow: hidden } — хвостовые вкладки были недостижимы,
-   колесо и drag бар не двигали. Скроллбар скрыт (как у .uris-scroll-x и в
-   мобильном блоке ниже): на десктопе бар крутится колесом и drag-to-scroll
-   (src/ui/tab-bar-scroll.js), на таче — нативным свайпом. Когда всё
-   помещается, auto не показывает скроллбар и раскладка не меняется. */
+/* ── Tabs ── */
+/* The bar is a horizontal scroll container on desktop too, not only in the
+   mobile media query: tabs (flex:1) do not shrink below min-content, and in a
+   narrow floating window they overflow the bar. With overflow-x: visible they
+   were clipped by .uris-window { overflow: hidden } — trailing tabs were
+   unreachable, and neither the wheel nor bar drag moved it. The scrollbar is
+   hidden (same as .uris-scroll-x and the mobile block below): on desktop the
+   bar turns with the wheel and drag-to-scroll (src/ui/tab-bar-scroll.js), on
+   touch — with a native swipe. When everything fits, auto shows no scrollbar
+   and the layout does not change. */
 .uris-tabs {
     display: flex; flex-shrink: 0; border-bottom: 1px solid var(--uris-border-soft); background: var(--uris-surface-tabs);
     overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
@@ -189,104 +214,151 @@
 .uris-tab {
     flex: 1; padding: 8px 4px; background: none; border: none; color: var(--uris-text-mut);
     cursor: pointer; border-bottom: 2px solid transparent; font-size: var(--uris-font);
-    /* nowrap: без него min-content вкладки = самое длинное СЛОВО, и в узком
-       окне подписи переносились в две строки, раздувая бар по высоте. С nowrap
-       вкладка держит ширину по целой подписи, а излишек уходит в скролл бара. */
+    /* nowrap: without it a tab's min-content = the longest WORD, and in a
+       narrow window captions wrapped onto two lines, inflating the bar's
+       height. With nowrap a tab keeps its width by the whole caption and the
+       surplus goes into the bar's scroll. */
     white-space: nowrap;
     transition: color .12s, border-color .12s;
-    /* ST-темы с глобальным ресетом `button { pointer-events: none }` (whitelist
-       только под .menu_button/.view_button и т.п.) гасят клик по нашим вкладкам —
-       у tab нет ST-класса, только `uris-tab`. Явно поднимаем pointer-events,
-       иначе setActiveTab не срабатывает, и весь UI вкладок (вкл. создание шаблонов)
-       в таких темах молчит. !important не нужен: специфичность .uris-tab > button. */
+    /* ST themes with a global `button { pointer-events: none }` reset (with a
+       whitelist only under .menu_button/.view_button etc.) kill clicks on our
+       tabs — the tab has no ST class, only `uris-tab`. Raise pointer-events
+       explicitly, otherwise setActiveTab never fires and the whole tab UI
+       (incl. template creation) stays silent in such themes. No !important
+       needed: specificity .uris-tab > button. */
     pointer-events: auto;
 }
 .uris-tab:hover { color: var(--uris-text-strong); }
 .uris-tab.uris-tab-active { border-bottom-color: var(--uris-accent); color: var(--uris-text-strong); font-weight: 600; }
 
-/* Тот же класс проблем у ST-тем, что и pointer-events выше, но для скролла:
-   тема с `button { touch-action: none }` глушит свайп, начатый на ТАЙЛЕ-кнопке
-   (пересечение touch-action идёт от элемента под пальцем), — сетку референсов/
-   галереи становится невозможно листать на тач-устройстве, хотя клики работают.
-   pan-y сохраняет тапы и разрешает вертикальную прокрутку контейнера.
-   Специфичность .uris-window button > button из темы, !important не нужен.
-   Drag-чипы — span, не button, их собственный touch-action:none не задет. */
+/* The same class of ST-theme problems as pointer-events above, but for
+   scrolling: a theme with `button { touch-action: none }` kills a swipe
+   started on a TILE button (the touch-action intersection comes from the
+   element under the finger) — the references/gallery grid becomes impossible
+   to scroll on touch devices, although clicks work. pan-y keeps taps and
+   allows vertical scrolling of the container. Specificity
+   .uris-window button > a theme's button, no !important needed.
+   Drag chips are spans, not buttons — their own touch-action:none is not
+   affected. */
 .uris-window button, .uris-picker-overlay button { touch-action: pan-y; }
 
-/* ── Тело ── */
+/* Buttons inherit the window font: without a reset the browser gives them a
+   system font-family, and inside ST only the theme's global reset saves them —
+   apart from it (manual test pages, another host) buttons would render in a
+   foreign font. font-family only, NOT the font: inherit shorthand — it would
+   wipe the font-size/line-height/weight our buttons already set. */
+.uris-window button, .uris-picker-overlay button,
+.uris-window input, .uris-picker-overlay input,
+.uris-window select, .uris-picker-overlay select,
+.uris-window textarea, .uris-picker-overlay textarea { font-family: inherit; }
+
+/* ── Body ── */
 .uris-body {
     flex: 1;
     overflow-y: auto;
     padding: var(--uris-pad);
     background: var(--uris-bg);
 }
-/* full-bleed для вкладок с собственной внутренней раскладкой (референсы):
-   обнуляем padding body и блокируем его скролл — скроллит внутренний контейнер.
-   flex-direction самих .uris-references (row для десктопа) НЕ задаём тут —
-   он определяется в блоке layout v4 ниже; иначе overlay-host уезжает вниз. */
+/* Full-bleed for tabs with their own inner layout (references): zero the body
+   padding and block its scroll — the inner container scrolls. We do NOT set
+   flex-direction on .uris-references itself (row for desktop) here —
+   the layout v4 block below decides that; otherwise the overlay-host sinks
+   to the bottom. */
 .uris-body-flush { padding: 0; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
 .uris-body-flush > .uris-references { flex: 1; min-height: 0; }
 
-/* ── Масштаб интерфейса (вкладка «Настройки», --uris-scale) ──
-   Zoom применяется ТОЛЬКО к вкладкам и телу окна, не к #urisWindow:
-   getBoundingClientRect() окна и бейджа ошибок остаётся в нескалированных
-   CSS-пикселях, поэтому drag/resize/сохранение геометрии (window.js) и
-   позиционирование .uris-error-panel не требуют правок. После стандартизации
-   zoom (csswg-drafts#5623, Chromium 128) gBCR возвращает масштабированные
-   значения — зум корневого окна сломал бы эту математику. Шапка окна —
-   системный «chrome», не масштабируется (как титульная строка VS Code).
-   Действует и в мобильном полноэкранном режиме (.uris-mobile): по
-   стандартизованной модели (css-viewport-1) доступное пространство containing
-   block'а зумлённого элемента делится на его zoom, поэтому вкладки/тело
-   продолжают заполнять #urisWindow ровно на любой шкале — компенсирующие
-   width/height не нужны (см. tests/ui-scale-css.test.js).
-   Замеры в layout-px смещаются ровно на 1/zoom (clientWidth = визуал/zoom):
-   брейкпоинты (REFS_MOBILE_BREAK и media-правила) срабатывают раньше при
-   >100% и позже при <100% — одинаково на десктопе и мобилке. Это осознанная
-   семантика «плотный масштаб → компактная раскладка», не баг; пересчёт в
-   визуальные px — только через effectiveZoom()/visualWidth() (src/ui/zoom.js),
-   не делением на --uris-scale (не учтёт зум предков от темы/другого ST-
-   расширения). Движки без zoom (Firefox Android <126, старые WebView)
-   игнорируют правило (масштаб 100%); слайдер настроек там дизейблится
-   по CSS.supports('zoom') — см. tab-settings.js.
-   Правило стоит ПОСЛЕ канонического .uris-body: CSS-парсеры тестов берут
-   первое вхождение `.uris-body {` в файле. */
+/* ── UI scale (Settings tab, --uris-scale) ──
+   Zoom applies ONLY to the tabs and the window body, not to #urisWindow:
+   getBoundingClientRect() of the window and the error badge stays in
+   unscaled CSS pixels, so drag/resize/geometry persistence (window.js) and
+   .uris-error-panel positioning need no changes. After zoom standardization
+   (csswg-drafts#5623, Chromium 128) gBCR returns scaled values — zooming the
+   root window would break that math. The window header is system "chrome",
+   not scaled (like the VS Code title bar).
+   It also works in the mobile fullscreen mode (.uris-mobile): per the
+   standardized model (css-viewport-1) the available space of a zoomed
+   element's containing block is divided by its zoom, so tabs/body keep
+   filling #urisWindow exactly at any scale — compensating width/height are
+   not needed (see tests/ui-scale-css.test.js).
+   Layout-px measurements shift by exactly 1/zoom (clientWidth = visual/zoom):
+   breakpoints (REFS_MOBILE_BREAK and media rules) fire earlier at >100% and
+   later at <100% — the same on desktop and mobile. This is the deliberate
+   "denser scale → compact layout" semantics, not a bug.
+   Engines without zoom (Firefox Android <126, old WebViews) ignore the rule
+   (scale 100%); the settings slider is disabled there via CSS.supports('zoom')
+   — see tab-settings.js.
+   The rule stands AFTER the canonical .uris-body: CSS parsers in tests take
+   the first `.uris-body {` occurrence in the file. */
 .uris-window .uris-tabs,
 .uris-window .uris-body { zoom: var(--uris-scale, 1); }
 
-/* ── Поля ── */
+/* ── Fields ── */
 .uris-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .uris-row label { min-width: var(--uris-label-w, 90px); font-size: var(--uris-font-sm); color: var(--uris-text-mut); opacity: var(--uris-o-85); }
 .uris-row .text_pole { flex: 1; min-width: 0; }
-/* Инпуты внутри окна сидят на наших фиксированно-тёмных поверхностях — их
-   текст пинуется к токену URIS: ST-класс .text_pole жёстко берёт
-   --SmartThemeBodyColor, а светлые темы настраивают его под светлый фон
-   (MEMO давал 4.0:1 на нашем тёмном фоне — ниже WCAG AA). */
+/* Inputs inside the window sit on our fixed dark surfaces — pin their text to
+   the URIS token: the ST class .text_pole hardcodes --SmartThemeBodyColor,
+   and light themes tune it for a light background (MEMO gave 4.0:1 on our
+   dark background — below WCAG AA). */
 .uris-window .text_pole { color: var(--uris-text-strong); }
+/* Pin the controls' font size to the base token: ST gives select/textarea
+   --mainFontSize (usually 15px), and without this rule selects look larger
+   than the rest of the window text and form rows drift in height. Text-like
+   input kinds are enumerated (text/password/url) because ST styles only the
+   .text_pole class, not the bare elements — a password/url field without its
+   own kind rule would fall back to the browser default and render larger
+   than its row's select. Local overrides (--uris-font-sm on the generation
+   params and the notify select) are lower and more specific — they win. */
+.uris-window select,
+.uris-window textarea,
+.uris-window input[type="text"],
+.uris-window input[type="password"],
+.uris-window input[type="url"],
+.uris-window input[type="number"],
+.uris-picker-overlay select,
+.uris-picker-overlay textarea,
+.uris-picker-overlay input[type="text"],
+.uris-picker-overlay input[type="password"],
+.uris-picker-overlay input[type="url"],
+.uris-picker-overlay input[type="number"] { font-size: var(--uris-font); font-family: inherit; }
 .uris-field { margin-bottom: 8px; }
 .uris-field label { display: block; font-size: var(--uris-font-sm); opacity: var(--uris-o-85); margin-bottom: 2px; }
-.uris-field .text_pole { width: 100%; box-sizing: border-box; }
+/* Full-width only for controls meant to span the field (selects, textareas,
+   single-line text inputs). Compact numeric inputs (.uris-w-num) keep their
+   own width — a blanket `.uris-field .text_pole { width: 100% }` stretched
+   them with the window. */
+.uris-field select.text_pole,
+.uris-field textarea.text_pole,
+.uris-field input[type="text"].text_pole { width: 100%; box-sizing: border-box; }
 .uris-field textarea.text_pole { resize: vertical; }
 
-/* ── Утилиты ── */
-/* Скрытие скроллбара для горизонтальных лент (чипы-фильтры) — скролл остаётся. */
+/* ── Utilities ── */
+/* Hide the scrollbar of horizontal strips (filter chips) — scrolling stays. */
 .uris-scroll-x {
     overflow-x: auto; -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
 }
 .uris-scroll-x::-webkit-scrollbar { display: none; }
 
-/* Утилиты взамен inline-стилей в разметке. */
+/* Utilities replacing inline styles in markup. */
 .uris-w-full { width: 100%; }
-/* Compact numeric field (stage-1 history depth and friends). */
-.uris-w-num { width: 84px; }
-.uris-muted { margin-top: 6px; font-size: 0.8em; opacity: var(--uris-o-70); }
+/* Numeric fields. The ST .text_pole base is width:100%, so a bare numeric
+   input would stretch to half the window — every numeric input carries a
+   width class from markup:
+   - .uris-w-num: short values (0–100, seed). 84px + the 90px cap leaves room
+     for the native spinner arrows (the seed input gets 70px in
+     .uris-gen-params).
+   - .uris-w-num-lg: wide values (the Stage 1 budget goes up to 1,000,000 —
+     7 digits + spinner; 84px clipped the last digit). */
+.uris-w-num { width: 84px; max-width: 90px; }
+.uris-w-num-lg { width: 104px; max-width: 110px; }
+.uris-muted { margin-top: 6px; font-size: var(--uris-font-xs); opacity: var(--uris-o-70); }
 
-/* ── Ресайзер ── */
+/* ── Resizer ── */
 .uris-resizer {
     position: absolute; right: 0; bottom: 0; width: 16px; height: 16px;
     cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.3) 50%);
-    /* Тот же контракт, что у шапки: жест ресайза (pointer, window.js) не должен
-       уходить в скролл страницы. На мобиле ресайзер скрыт вовсе. */
+    /* Same contract as the header: the resize gesture (pointer, window.js)
+       must not fall into page scroll. On mobile the resizer is hidden. */
     touch-action: none;
 }

@@ -1,33 +1,37 @@
 /* Shared overlay chrome: badges, action/copy menus, crop handles, inline wrappers, reduced motion. Split from style.css (hygiene 2026-10-25); imported by the root sheet. */
 
 /* ── Header badges (QUEUE + INFO) ── */
-/* Оба бейджа собраны одной функцией (badgeButtonHtml в window.js) и живут по
-   одному правилу состояний: есть актуальное (непрочитанное / выполняется) —
-   яркий бейдж с цифрой; иначе — приглушённый idle. Из DOM бейджи не удаляются
-   никогда: шапка не прыгает, панели очереди и событий достижимы всегда. */
+/* Both badges are built by one function (badgeButtonHtml in window.js) and
+   follow one state rule: something actual (unread / in progress) — a bright
+   badge with a count; otherwise — a dimmed idle. The badges are never removed
+   from the DOM: the header does not jump, and the queue/event panels are
+   always reachable. */
 .uris-error-badge {
-    /* Значения прикалены тестом tests/badge-css.test.js — не токенизировать. */
+    /* Values pinned by tests/badge-css.test.js — do not tokenize.
+       (typography audit 2026-12-19: a deliberate exception from the
+       --uris-font* token system; equals --uris-font at scale 1.) */
     font-size: calc(12px * var(--uris-font-scale, 1));
     font-weight: 600;
     letter-spacing: 0.04em;
     opacity: 0.75;
     border: 1px solid currentColor;
-    /* Пилюля — как у остальных бейджей (.uris-draft-stale, .uris-gallery-scope). */
+    /* Pill — like the other badges (.uris-draft-stale, .uris-gallery-scope). */
     border-radius: var(--uris-radius-pill);
     padding: 2px 8px;
     position: relative;
     transition: opacity .12s;
 }
 .uris-error-badge:hover { opacity: 1; }
-/* Ничего актуального: бейдж остаётся на месте, но явно приглушён.
-   Класс вешает sync в window.js (badgeIsIdle) обоим бейджам одинаково. */
+/* Nothing actual: the badge stays in place but is explicitly dimmed. The
+   class is applied by sync in window.js (badgeIsIdle) to both badges alike. */
 .uris-error-badge--idle { opacity: 0.45; }
 .uris-error-badge--idle:hover { opacity: 0.8; }
-/* В покое цифра не нужна: ноль не несёт информации, idle читается словом. */
+/* At rest the count is not needed: zero carries no information, idle reads as
+   the word. */
 .uris-error-badge--idle .uris-error-count { display: none; }
-/* Красная точка = среди непрочитанного есть жёсткая ошибка (не warn).
-   Внимание кодируется точкой, а не покраской цифры — бейдж остаётся
-   нейтральным элементом шапки (см. 8abb722, «шумопонижение заголовка»). */
+/* A red dot = among the unread there is a hard error (not a warn). Attention
+   is encoded by the dot, not by coloring the count — the badge remains a
+   neutral header element (see 8abb722, "header noise reduction"). */
 .uris-badge-dot {
     position: absolute;
     top: -3px;
@@ -41,21 +45,22 @@
 .uris-badge-dot[hidden] { display: none; }
 .uris-error-count { font-weight: 400; opacity: var(--uris-o-85); margin-left: 2px; }
 .uris-error-panel {
-    /* absolute внутри #urisWindow: панель всегда при своём бейдже — драг,
-       ресайз, zoom и scroll окна не оставляют протухших координат (fixed
-       уходил от бейджа при перетаскивании окна). Инлайн top/right задаёт
-       window.js от rect бейджа относительно окна. */
+    /* absolute inside #urisWindow: the panel always sits with its badge —
+       drag, resize, zoom and window scroll leave no stale coordinates (fixed
+       used to drift from the badge while dragging the window). window.js sets
+       the inline top/right from the badge's rect relative to the window. */
     position: absolute;
     top: 0;
     right: 0;
-    /* Выше любого содержимого вкладок: на мобиле тулбар галереи — sticky с
-       z-index: 5 (см. media ≤768px) в том же stacking-контексте .uris-window,
-       и при z=3 он рисовался поверх открытой панели и перехватывал её тапы.
-       Панель — транзиентный оверлей, ниже шапки окна не опускается. */
+    /* Above any tab content: on mobile the gallery toolbar is sticky with
+       z-index: 5 (see media ≤768px) in the same .uris-window stacking
+       context, and at z=3 it rendered over the open panel and stole its
+       taps. The panel is a transient overlay and never sinks below the
+       window header. */
     z-index: 30;
     width: min(380px, calc(100% - 20px));
-    /* 100% = высота окна (containing block): панель не пересекает нижний край
-       окна при любом его размере, лишняя высота скроллится внутри. */
+    /* 100% = the window height (containing block): the panel never crosses
+       the window's bottom edge at any size; extra height scrolls inside. */
     max-height: min(420px, calc(100% - 60px));
     overflow-y: auto;
     box-sizing: border-box;
@@ -72,11 +77,11 @@
 .uris-error-row { display: flex; align-items: flex-start; gap: 5px; opacity: var(--uris-o-85); word-break: break-word; }
 .uris-error-row small { flex: 1 1 100%; color: var(--uris-text-mut); }
 .uris-error-empty { opacity: var(--uris-o-50); }
-/* Тоны строк пула: жёсткая ошибка — красная заливка (как fail-строки
-   очереди), предупреждение (level:'warn', обычно quiet) — приглушено. */
+/* Pool row tones: a hard error gets a red fill (like queue fail rows), a
+   warning (level:'warn', usually quiet) is dimmed. */
 .uris-pool-fail { background: color-mix(in srgb, var(--uris-err, #e05050) 18%, transparent); border-radius: var(--uris-radius-card); padding: 2px 6px; }
 .uris-pool-warn { color: var(--uris-text-mut); border-left: 2px solid var(--uris-warn-line, rgba(204, 153, 0, 0.35)); padding-left: 6px; }
-/* Строки очереди: успех зелёным, неудача красным. Отмена остаётся без заливки. */
+/* Queue rows: success in green, failure in red. Cancel stays unfilled. */
 .uris-queue-row { flex-wrap: wrap; border-radius: var(--uris-radius-card); padding: 3px 6px; }
 .uris-queue-row small { flex: 1 1 100%; }
 .uris-queue-ok { background: color-mix(in srgb, var(--uris-accent) 28%, transparent); }
@@ -86,18 +91,20 @@
 .uris-queue-row-retry { margin-left: auto; flex: 0 0 auto; background: var(--uris-surface-btn); border: 1px solid var(--uris-border-soft); color: var(--uris-text-mut); border-radius: var(--uris-radius); padding: 1px 8px; font-size: var(--uris-font-sm); cursor: pointer; }
 .uris-queue-row-retry:hover { background: var(--uris-surface-btn-hover); border-color: var(--uris-border); color: var(--uris-text-strong); }
 .uris-pending-discard { margin-left: auto; flex: 0 0 auto; font-size: var(--uris-font); }
-/* Recovery-строка: статус+контекст первой строкой, текст ошибки — полной
-   строкой ниже (без wrap узкая панель жмёт ошибку в колонку в 5 слов). */
+/* Recovery row: status+context on the first line, the error text as a full
+   line below (without wrap a narrow panel squeezes the error into a 5-word
+   column). */
 .uris-pending-row { flex-wrap: wrap; }
 .uris-pending-row small { padding-left: 2px; }
 .uris-error-panel-actions { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 
 @media (max-width: 768px) {
     .uris-error-panel {
-        /* absolute внутри окна — вырожденный containing block ST-мобилы
-           (body { position: fixed }) больше не участвует: координаты
-           отсчитываются от окна, а оно на мобиле fullscreen. Лист открывается
-           под шапкой окна (высота шапки ~44px + зазор). */
+        /* absolute inside the window — the degenerate containing block of
+           ST-mobile (body { position: fixed }) no longer participates:
+           coordinates are measured from the window, and it is fullscreen on
+           mobile. The sheet opens under the window header (header height
+           ~44px + a gap). */
         position: absolute;
         top: 52px;
         right: 8px;
@@ -108,9 +115,10 @@
     }
 }
 
-/* ── Классы взамен inline-стилей (вкладки «Bridge»/«Медиа», подтверждения) ──
-   Радиусы картинок/превью — общий --uris-radius-card; рамки — токены границ:
-   внутри окна адаптив к теме дают --uris-* токены, как у остальных вкладок. */
+/* ── Classes replacing inline styles (Bridge/Media tabs, confirmations) ──
+   Image/preview radii — the shared --uris-radius-card; borders — the border
+   tokens: inside the window the theme adaptation comes from the --uris-*
+   tokens, like on the other tabs. */
 .uris-media-img {
     display: block; max-width: 100%; max-height: 240px;
     border-radius: var(--uris-radius-card); border: 1px solid var(--uris-border-soft);
@@ -129,7 +137,7 @@
     border: 1px solid var(--uris-border-soft); border-radius: var(--uris-radius-pill);
     background: var(--uris-surface-btn); font-size: var(--uris-font-xs);
 }
-/* Карточки галереи caller'а в Bridge (72×72) и бокс списка референсов. */
+/* Caller gallery cards in Bridge (72×72) and the references list box. */
 .uris-lab-box {
     border: 1px solid var(--uris-border-soft); border-radius: var(--uris-radius-card);
     padding: 4px; margin: 4px 0;
@@ -145,10 +153,16 @@
     object-fit: cover; border-radius: var(--uris-radius-card);
 }
 .uris-lab-card-img.uris-is-missing { opacity: var(--uris-o-40); }
-/* Кнопка удаления остаётся .uris-btn uris-btn-ghost — здесь только позиционирование. */
+/* The delete button stays .uris-btn uris-btn-ghost — only positioning here. */
 .uris-lab-card-del { position: absolute; top: 2px; right: 2px; padding: 0 5px; line-height: 1.2; }
 
 /*! PhotoSwipe main CSS by Dmytro Semenov | photoswipe.com */
+
+/* ── PhotoSwipe vendor zone (lines below until the uris-pswp section) ──
+   Upstream typography (1em, 14px etc.) is kept as is — do not tokenize, so
+   vendor-sheet upgrade diffs stay clean. Our additions (.uris-pswp-caption,
+   .uris-pswp-act) live on the --uris-font* tokens.
+   (typography audit 2026-12-19) */
 
 .pswp {
   --pswp-bg: #000;
@@ -433,19 +447,21 @@ div.pswp__img--placeholder,
   will-change: opacity;
 }
 
-/* ── Мёртвый тап: закрывающийся просмотрщик прозрачен для hit-теста ──
-   lightbox.js в событии 'close' (синхронно, до анимации) ставит pointer-events:
-   none на корень + класс uris-pswp-closing. Корневого none НЕдостаточно:
-   вендорный CSS ЯВНО возвращает hit-тест потомкам — .pswp__content > *
-   (картинка; следующий «автоматный» тап после свайпа падает именно туда),
-   .pswp--ui-visible .pswp__hide-on-close (верхний бар в момент закрытия) и
-   .pswp__top-bar > * (все дети топ-бара: кнопки, счётчик, прелоадер).
-   Инертный элемент без слушателей (вендор снимает их первой строкой close())
-   просто съедает тап. Перечислять исключения вендора хрупко (у каждой версии
-   свой набор) — глушим ВСЁ поддерево универсальным правилом. Потерь нет:
-   кнопки в окне закрытия мертвы в любом случае, а тапы уходят странице —
-   «нажал на другое, оно открылось сразу». Правило стоит ПОСЛЕ всех вендорных
-   pointer-events-правил pswp-секции (каскад при равной специфичности). */
+/* ── Dead tap: a closing viewer is transparent to the hit test ──
+   lightbox.js in the 'close' event (synchronously, before the animation) sets
+   pointer-events: none on the root + the uris-pswp-closing class. The root
+   none is NOT enough: the vendor CSS explicitly restores the hit test on
+   descendants — .pswp__content > * (the image; the next "automatic" tap after
+   a swipe lands exactly there), .pswp--ui-visible .pswp__hide-on-close (the
+   top bar at closing time) and .pswp__top-bar > * (all top-bar children:
+   buttons, counter, preloader). An inert element without listeners (the
+   vendor removes them in the first line of close()) simply eats the tap.
+   Enumerating the vendor's exceptions is fragile (every version has its own
+   set) — we silence the WHOLE subtree with one universal rule. No loss: the
+   buttons of a closing window are dead either way, and taps go to the page —
+   "tapped something else, it opened immediately". The rule stands AFTER all
+   the vendor pointer-events rules of the pswp section (cascade at equal
+   specificity). */
 .uris-pswp-closing,
 .uris-pswp-closing * { pointer-events: none !important; }
 
@@ -585,14 +601,16 @@ div.pswp__img--placeholder,
   display: none;
 }
 
-/* ════ URIS: адаптация PhotoSwipe к SillyTavern ════
-   1) ST mobile (mobile-styles.css, @media ≤1000px) ставит body { position: fixed },
-   из-за этого html вырождается по высоте и вендорная height: 100% у fixed-элемента
-   ненадёжна. Рецепт тот же, что у наших оверлеев: явные 100vh → 100dvh.
-   2) z-index: вендорный дефолт --pswp-root-z-index = 100000 — над всей таверной;
-   фиксируем на --uris-z-lightbox (см. :root), чтобы апгрейд вендора не уронил
-   просмотрщик под окно/оверлеи и чтобы он не висел над диалогами ST. ST-попапы —
-   <dialog> в top layer, они всегда выше. */
+/* ════ URIS: adapting PhotoSwipe to SillyTavern ════
+   1) ST mobile (mobile-styles.css, @media ≤1000px) sets body { position: fixed },
+   because of which html collapses in height and the vendor height: 100% on a
+   fixed element is unreliable. The recipe is the same as for our overlays:
+   explicit 100vh → 100dvh.
+   2) z-index: the vendor default --pswp-root-z-index = 100000 — above the
+   whole tavern; we pin it to --uris-z-lightbox (see :root) so a vendor
+   upgrade does not drop the viewer under the window/overlays and so it does
+   not float above ST dialogs. ST popups are <dialog> in the top layer, they
+   are always higher. */
 .pswp.uris-pswp {
     height: 100vh;
     height: 100dvh;
@@ -600,8 +618,8 @@ div.pswp__img--placeholder,
     z-index: var(--uris-z-lightbox);
 }
 
-/* Кнопки действий галереи в top bar (иконки Font Awesome вместо SVG).
-   Базовая геометрия — у .pswp__button (44×44, тап-таргет соблюдён). */
+/* Gallery action buttons in the top bar (Font Awesome icons instead of SVG).
+   The base geometry is .pswp__button's (44×44, tap target preserved). */
 .pswp__button.uris-pswp-act {
     color: #fff;
     font-size: var(--uris-icon);
@@ -610,8 +628,9 @@ div.pswp__img--placeholder,
 .pswp__button.uris-pswp-act:hover { opacity: 1; background: rgba(255, 255, 255, 0.12); }
 .pswp__button.uris-pswp-act-danger:hover { background: var(--uris-err-hover); }
 .pswp__button.uris-pswp-act:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-/* Подпись полного просмотра: шаблон + модель — те же факты, что на бейдже
-   карточки сетки. Гаснет вместе с вендорным UI; на таче строка компактнее. */
+/* The fullscreen-viewer caption: template + model — the same facts as on the
+   grid card's badge. Fades with the vendor UI; on touch the line is more
+   compact. */
 .uris-pswp-caption {
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 10;
     padding: 22px 14px 12px; text-align: center; color: #fff;
@@ -621,7 +640,7 @@ div.pswp__img--placeholder,
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .pswp--ui-visible .uris-pswp-caption { opacity: 1; }
-.pswp--touch .uris-pswp-caption { font-size: 12px; padding: 18px 10px 10px; }
+.pswp--touch .uris-pswp-caption { font-size: var(--uris-font); padding: 18px 10px 10px; }
 @media (max-width: 768px) {
     .pswp__button.uris-pswp-act { font-size: calc(18px * var(--uris-font-scale, 1)); }
 }
@@ -685,28 +704,29 @@ div.pswp__img--placeholder,
   top: 0;
 }
 /* ════ URIS: crop dialog (Croppr) ════
-   Поверх открытого PhotoSwipe (save-as-reference из просмотрщика):
-   pswp = --uris-z-lightbox, кроп = --uris-z-modal-top (см. :root). */
+   Above an open PhotoSwipe (save-as-reference from the viewer):
+   pswp = --uris-z-lightbox, crop = --uris-z-modal-top (see :root). */
 .uris-crop-overlay { z-index: var(--uris-z-modal-top); }
 .uris-crop-dialog { max-width: min(92vw, 640px); }
 .uris-crop-stage {
     position: relative;
     max-height: 60vh;
     max-height: 60dvh;
-    overflow: visible; /* ручки кропа выступают за края картинки — не срезать их хит-зоны */
+    overflow: visible; /* crop handles stick out past the image edges — do not clip their hit zones */
     text-align: center;
     background: repeating-conic-gradient(rgba(255,255,255,.06) 0% 25%, transparent 0% 50%) 50% / 16px 16px;
-    touch-action: none; /* жестами управляет Croppr, не скролл */
+    touch-action: none; /* gestures belong to Croppr, not scroll */
 }
 .uris-crop-stage img { max-width: 100%; max-height: 60vh; max-height: 60dvh; }
 
-/* ── Ручки кропа: тач-таргеты вместо вендорных 10×10 px ──
-   У вендора ручка — 10×10 px, и события висят прямо на ней: палец промахивается,
-   тап рядом с углом попадает в оверлей, который немедленно начинает НОВЫЙ кроп
-   с 1×1 бокса — выбранная рамка «слетает». Расширяем сам ЭЛЕМЕНТ (хит-зона =
-   его бокс; redraw() центрирует ручку по offsetWidth, так что она остаётся
-   отцентрованной на углу), а визуальный квадрат рисуем ::after по центру.
-   Ручки у краёв картинки выступают наружу — поэтому у stage overflow: visible. */
+/* ── Crop handles: touch targets instead of the vendor's 10×10 px ──
+   The vendor handle is 10×10 px with the events attached directly to it: a
+   finger misses, a tap next to the corner lands on the overlay, which
+   immediately starts a NEW crop with a 1×1 box — the chosen frame "falls
+   off". We enlarge the ELEMENT itself (the hit zone is its box; redraw()
+   centers the handle by offsetWidth, so it stays centered on the corner),
+   while the visual square is drawn by ::after in the center.
+   Handles at the image edges stick out — hence stage overflow: visible. */
 .uris-crop-stage .croppr-handle {
     width: 30px; height: 30px;
     background: transparent; border: 0;
@@ -719,7 +739,7 @@ div.pswp__img--placeholder,
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
     box-sizing: border-box;
 }
-/* Палец против курсора: на тач-устройствах хит-зона — 44px (Apple HIG / Material). */
+/* Finger vs cursor: on touch devices the hit zone is 44px (Apple HIG / Material). */
 @media (pointer: coarse) {
     .uris-crop-stage .croppr-handle { width: 44px; height: 44px; }
     .uris-crop-stage .croppr-handle::after { width: 18px; height: 18px; }
@@ -731,9 +751,9 @@ div.pswp__img--placeholder,
 }
 .uris-batch-crop:hover { color: var(--uris-text-strong); }
 
-/* ── Меню копирования текстовых полей (gallery-actions.copyItemText) ──
-   uris-crop-overlay поднимает слой до --uris-z-modal-top — меню открывается
-   и поверх открытого PhotoSwipe-просмотрщика. */
+/* ── Text-field copy menu (gallery-actions.copyItemText) ──
+   uris-crop-overlay raises the layer to --uris-z-modal-top — the menu opens
+   above an open PhotoSwipe viewer too. */
 .uris-copy-menu { max-width: min(92vw, 480px); }
 .uris-copy-list {
     display: flex; flex-direction: column; gap: 6px;
@@ -753,12 +773,12 @@ div.pswp__img--placeholder,
     overflow-wrap: anywhere; white-space: normal;
 }
 
-/* ── Карточное меню жестов (card-action-menu.js) ──
-   Мобильный (<768px): шит снизу во всю ширину; десктоп: поповер у курсора
-   (позицию задаёт JS инлайном). Хост-оверлей — общий uris-picker-overlay.
-   position:absolute обязателен: инлайн left/top JS действует только у
-   позиционированного элемента — иначе flex оверлея центрирует меню и клэмп
-   к краю мёртв (регресс 2026-10-04). */
+/* ── Card gesture menu (card-action-menu.js) ──
+   Mobile (<768px): a full-width bottom sheet; desktop: a popover at the
+   cursor (position set inline by JS). The host overlay is the shared
+   uris-picker-overlay. position:absolute is required: the JS inline left/top
+   only works on a positioned element — otherwise the overlay flex centers
+   the menu and the edge clamp is dead (regression 2026-10-04). */
 .uris-action-menu {
     position: absolute;
     background: var(--uris-surface-card);
@@ -793,8 +813,9 @@ div.pswp__img--placeholder,
 @media (max-width: 767px) {
     .uris-action-menu-overlay { align-items: flex-end; }
     .uris-action-menu {
-        /* Шит снизу позиционируется флексом оверлея — инлайн left/top JS на
-           мобиле не ставит, абсолют здесь только сломал бы прижатие к низу. */
+        /* The bottom sheet is positioned by the overlay's flex — JS does not
+           set inline left/top on mobile, and absolute here would only break
+           the bottom hugging. */
         position: static;
         width: 100%; max-width: none;
         border-radius: var(--uris-radius-window) var(--uris-radius-window) 0 0;
@@ -803,9 +824,9 @@ div.pswp__img--placeholder,
     .uris-action-menu-grip { display: block; }
 }
 
-/* ── Инлайн-оболочки в сообщениях чата (src/inline/render.js) ──
-   Контейнер картинки/заглушки в .mes_text: вся ширина текста чата,
-   по центру; позиционирование бейджа — относительно оболочки. */
+/* ── Inline wrappers in chat messages (src/inline/render.js) ──
+   The image/placeholder container in .mes_text: the full width of the chat
+   text, centered; badge positioning is relative to the wrapper. */
 .uris-inl-shell {
     width: 100%;
     max-width: 100%;
@@ -816,8 +837,9 @@ div.pswp__img--placeholder,
 .uris-inl-shell img {
     width: 100%;
     height: auto;
-    /* Единый радиус картинок расширения (--uris-radius-card), как у плиток
-       галереи/референсов и инлайн-заглушки (было 10px — радиус окна). */
+    /* One radius for all extension images (--uris-radius-card), like the
+       gallery/reference tiles and the inline placeholder (used to be 10px —
+       the window radius). */
     border-radius: var(--uris-radius-card);
     border: 1px solid var(--SmartThemeBorderColor, #444);
     cursor: zoom-in;
@@ -841,9 +863,13 @@ div.pswp__img--placeholder,
     pointer-events: none;
 }
 
-/* Компактная плашка «Рисую ✦ … [✕]» на время генерации: одна на все
-   заглушки (маркеры и лаунчер-пайплайн). Рамки/цвет — от темы ST,
-   радиус совпадает с картинкой (--uris-radius-card). */
+/* The compact "Drawing ✦ … [✕]" plate shown while generating: one for all
+   placeholders (markers and the launcher pipeline). Borders/colors come from
+   the ST theme; the radius matches the image (--uris-radius-card). */
+/* The whole .uris-inl-* zone renders INSIDE a chat post: font-size: small and
+   --SmartThemeEmColor are the deliberate "foreign surface" language — the
+   chip inherits the chat's typography, not the window's token system
+   (--uris-font*). Do not tokenize. (typography audit 2026-12-19) */
 .uris-inl-pending {
     width: 100%;
     border: 1px dashed var(--SmartThemeBorderColor, #666);
@@ -880,8 +906,9 @@ div.pswp__img--placeholder,
     font-size: small; line-height: 1.4;
 }
 
-/* Компакт-режим (inlineChips): чип на месте маркера. Готовый — кнопка
-   (клик раскрывает картинку), ожидающий — span со спиннером и ✕. */
+/* Compact mode (inlineChips): a chip at the marker's place. A ready one is a
+   button (click expands the image), a pending one is a span with a spinner
+   and a ✕. */
 .uris-inl-chip {
     display: inline-flex; align-items: center; gap: 6px;
     margin: 4px 0; padding: 3px 10px;
@@ -892,8 +919,8 @@ div.pswp__img--placeholder,
 }
 button.uris-inl-chip { cursor: pointer; }
 
-/* Свернутая готовая карусель — флеровый разделитель вместо чипа с эмодзи
-   (решение 2026-11-13): без рамки и фона, по центру ширины поста. */
+/* A collapsed ready carousel — a flourish divider instead of an emoji chip
+   (decision 2026-11-13): no border or background, centered across the post. */
 button.uris-inl-chip.uris-inl-orn {
     border: none;
     background: transparent;
@@ -913,7 +940,7 @@ button.uris-inl-chip.uris-inl-orn:hover { opacity: 1; }
     opacity: 0.9;
 }
 .uris-inl-chip .uris-inl-cancel { margin: 0; padding: 0 6px; }
-/* ⌃ на раскрытой из чипа картинке (верхний правый угол, бейдж — слева). */
+/* The ⌃ on an image expanded from a chip (top-right corner, badge on the left). */
 .uris-inl-collapse {
     position: absolute; top: 6px; right: 6px; z-index: 2;
     width: 22px; height: 22px; padding: 0; line-height: 1;
@@ -923,9 +950,9 @@ button.uris-inl-chip.uris-inl-orn:hover { opacity: 1; }
     cursor: pointer; font-size: 12px;
 }
 
-/* ── Карусель поста (ручные items, 2026-11-13): обложка + счётчик версий ──
-   Одна оболочка на пост: картинка-обложка, ×N сверху (⌃ — правее), строки
-   pending «Рисую ✦» и error/«текст изменился» — под обложкой. */
+/* ── Post carousel (manual items, 2026-11-13): a cover + a version counter ──
+   One wrapper per post: the cover image, ×N on top (⌃ — to its right), the
+   pending "Drawing ✦" rows and error/"text changed" rows under the cover. */
 .uris-inl-cover { width: 100%; }
 .uris-inl-count {
     position: absolute;
@@ -952,15 +979,16 @@ button.uris-inl-chip.uris-inl-orn:hover { opacity: 1; }
 }
 .uris-inl-error-row .uris-inl-btn { margin: 0; }
 
-/* ── prefers-reduced-motion: спиннеры (консолидированный блок) ──
-   Единая политика «минимум движения»: при reduce гасятся ВСЕ спиннеры
-   расширения — fetch-models, server-probe, pending-server (три вида) и
-   прелоадер лайтбокса. Блок стоит в КОНЦЕ файла: правила-источники
-   (uris-spin на ::before/i) разбросаны выше, и при равной специфичности
-   каскад без этой позиции отдал бы им animation обратно. Пульс лаунчеров
-   гасится отдельным блоком у своего правила (строка ~157).
-   Спиннер при этом остаётся видимым статичным глифом — статус «занят»
-   читается и без вращения. */
+/* ── prefers-reduced-motion: spinners (consolidated block) ──
+   The "minimum movement" policy: on reduce ALL extension spinners are
+   silenced — fetch-models, server-probe, pending-server (three kinds) and the
+   lightbox preloader. The block stands at the END of the file: the source
+   rules (uris-spin on ::before/i) are scattered above, and at equal
+   specificity the cascade without this position would give animation back to
+   them. The launcher pulse is silenced by a separate block at its own rule
+   (line ~157 of launcher.css).
+   The spinner remains visible as a static glyph — the "busy" status reads
+   fine without rotation. */
 @media (prefers-reduced-motion: reduce) {.uris-fetch-models.loading i,
     .uris-server-probe.uris-server-loading::before,
     .uris-server-probe.loading::before,

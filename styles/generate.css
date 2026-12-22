@@ -1,9 +1,9 @@
 /* Generate tab: layout, prompt-first flow, templates, reference plate, studio scope. Split from style.css (hygiene 2026-10-25); imported by the root sheet. */
 
-/* ── Генерация ── */
+/* ── Generation ── */
 .uris-gen { display: flex; flex-direction: column; gap: var(--uris-gap); }
 
-/* Пост-навигатор: стрелка-кнопка + центральная плашка + стрелка. */
+/* Post navigator: arrow button + central plate + arrow. */
 .uris-postnav { display: flex; align-items: center; gap: 6px; }
 .uris-postnav-btn {
     flex: 0 0 auto; width: 28px; height: 28px; padding: 0;
@@ -14,7 +14,7 @@
 }
 .uris-postnav-btn:hover { color: var(--uris-text-strong); background: var(--uris-surface-btn-hover); border-color: var(--uris-border); }
 .uris-postnav-btn:disabled { opacity: var(--uris-o-50); cursor: default; }
-/* Follow-last-post toggle: иконка-магнит после #urisPostInfo. */
+/* Follow-last-post toggle: the magnet icon after #urisPostInfo. */
 .uris-follow-toggle.is-active {
     color: var(--uris-accent);
     border-color: var(--uris-accent);
@@ -28,8 +28,8 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
-/* Контекст-блок: studio-ввод сцены (в чате excerpt удалён, ambiguities живут
-   в панели «Референсы»). */
+/* Context block: the studio scene input (in chat the excerpt is gone,
+   ambiguities live in the "References" panel). */
 .uris-context-box {
     display: flex; flex-direction: column; gap: 4px;
     padding: 6px 8px; background: var(--uris-surface-card);
@@ -37,7 +37,7 @@
     max-height: 96px; overflow-y: auto;
 }
 
-/* Единая кнопка: ghost (вторичная) / primary (акцент). */
+/* Unified button: ghost (secondary) / primary (accent). */
 .uris-btn {
     flex: 1; min-height: 32px; padding: 6px 10px;
     border-radius: var(--uris-radius); cursor: pointer;
@@ -45,19 +45,20 @@
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     border: 1px solid transparent; transition: background .12s, border-color .12s, color .12s;
 }
-/* Единый фокус с клавиатуры для ВСЕХ кнопок окна и оверлеев: раньше outline
-   был только у пяти точечных элементов (.uris_fab, .uris-pool-tile, свитч
-   диалекта, pending-действия, pswp) — остальные фокусировались «по-браузерному».
-   Существующие точечные правила (fab, pswp-белый) перекрывают эту базу. */
+/* One keyboard focus for ALL buttons of the window and overlays: the outline
+   used to exist only on five spot elements (.uris_fab, .uris-pool-tile, the
+   dialect switch, pending actions, pswp) — the rest focused "browser-style".
+   Existing spot rules (fab, pswp-white) override this base. */
 .uris-window button:focus-visible,
 .uris-picker-overlay button:focus-visible {
     outline: 2px solid var(--uris-accent);
     outline-offset: 2px;
 }
 .uris-btn:disabled { opacity: var(--uris-o-50); cursor: default; }
-/* [hidden] обязан побеждать авторский display: UA-стиль `[hidden]{display:none}`
-   слабее `.uris-btn { display: inline-flex }`, из-за чего скрытая «Остановить»
-   рисовалась в покое. Специфичности (0,2,0) хватает — !important не нужен. */
+/* [hidden] must beat the author display: the UA rule
+   `[hidden]{display:none}` is weaker than `.uris-btn { display: inline-flex }`,
+   so a hidden "Stop" rendered at rest. Specificity (0,2,0) is enough —
+   no !important needed. */
 .uris-btn[hidden] { display: none; }
 .uris-btn-ghost {
     background: var(--uris-surface-btn); border-color: var(--uris-border-soft);
@@ -69,28 +70,28 @@
 }
 .uris-btn-primary:not(:disabled):hover { filter: brightness(1.08); }
 
-/* Danger: красный для удаления/очистки */
+/* Danger: red for delete/clear */
 .uris-btn-danger {
     background: var(--uris-err-soft); border-color: var(--uris-err-line);
     color: var(--uris-err);
 }
 .uris-btn-danger:not(:disabled):hover { background: var(--uris-err-hover); border-color: var(--uris-err); }
 
-/* Accent outline: пунктирная обводка для «добавить» (как .uris-refs-add, но через uris-btn) */
+/* Accent outline: a dashed outline for "add" actions (like .uris-refs-add, via uris-btn) */
 .uris-btn-outline {
     background: var(--uris-accent-soft); border-style: dashed; border-color: var(--uris-accent-line);
     color: var(--uris-accent);
 }
 .uris-btn-outline:not(:disabled):hover { background: var(--uris-accent-hover); border-color: var(--uris-accent); }
 
-/* Subtle: нейтральная вторичная кнопка (копировать, заменить) */
+/* Subtle: a neutral secondary button (copy, replace) */
 .uris-btn-subtle {
     background: var(--uris-surface-btn); border-color: var(--uris-border-soft);
     color: var(--uris-text-mut);
 }
 .uris-btn-subtle:not(:disabled):hover { background: var(--uris-surface-btn-hover); border-color: var(--uris-border); color: var(--uris-text-strong); }
 
-/* Confirm: зелёная для «сделать активным/применить» */
+/* Confirm: green for "make active/apply" */
 .uris-btn-confirm {
     background: var(--uris-accent-soft); border-color: var(--uris-accent-line);
     color: var(--uris-accent);
@@ -98,7 +99,7 @@
 .uris-btn-confirm:not(:disabled):hover { background: var(--uris-accent-hover); border-color: var(--uris-accent); }
 .uris-btn-confirm:disabled { opacity: var(--uris-o-50); }
 
-/* Кнопки внутри actions шаблонов — без цветного фона */
+/* Buttons inside the template actions row — no colored background */
 #urisTemplatesActions .uris-btn {
     background: var(--uris-surface-btn);
     border-color: var(--uris-border-soft);
@@ -111,23 +112,27 @@
 }
 
 .uris-prompt-area { font-size: var(--uris-font-sm); line-height: 1.45; resize: vertical; min-height: 80px; }
+/* Action row under the prompt: one line on desktop — the flex:1 distribution
+   gives every button enough width, and a wrap mid-label read as two rows of
+   half-buttons. The mobile block below re-enables wrapping. */
 .uris-gen-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.uris-gen-actions button { flex: 1; }
+.uris-gen-actions button { flex: 1; white-space: nowrap; }
 .uris-gen-actions .uris-btn-primary { flex: 2; }
 
 /* Server-request recovery notices emitted by tab-generate. State is encoded by
    the available actions: no action = checking, Resume = not submitted, and a
    lone Discard action = failed or provider result uncertain. */
-/* reduce-глушение этих спиннеров — в консолидированном блоке в конце файла. */
+/* reduce-silencing of these spinners lives in the consolidated block at the
+   end of the file. */
 .uris-advanced { display: flex; flex-direction: column; gap: 6px; padding: var(--uris-pad); border: 1px solid var(--uris-border-soft); border-radius: var(--uris-radius-card); background: var(--uris-surface-card); }
 .uris-advanced > summary { cursor: pointer; font-size: var(--uris-font-sm); color: var(--uris-text-mut); }
 .uris-advanced .uris-row label { min-width: var(--uris-label-w, 90px); }
 .uris-advanced .checkbox_label { font-size: var(--uris-font-sm); color: var(--uris-text-mut); }
 
-/* Параметры: компактный inline-ряд без тяжёлых label'ов. */
+/* Params: a compact inline row without heavy labels. */
 .uris-gen-params { display: flex; flex-wrap: wrap; gap: var(--uris-gap); align-items: center; }
 .uris-gen-params + .uris-gen-params { margin-top: 4px; }
-/* №14: «Дополнительно» — гармошка с Размер/Quality/Флоу/Автоматизация. */
+/* #14: "Advanced" — an accordion with Size/Quality/Flow/Automation. */
 .uris-gen-acc { margin-top: 2px; }
 .uris-gen-acc > summary {
     cursor: pointer; user-select: none; list-style: none;
@@ -139,7 +144,7 @@
 .uris-gen-acc[open] > summary::before { content: '▾ '; }
 .uris-gen-acc[open] > summary { color: var(--uris-text-strong); }
 .uris-gen-acc .uris-gen-params { margin-top: 4px; }
-/* Контекст Stage 1 внутри аккордеона: компактная секция с разделителем. */
+/* Stage 1 context inside the accordion: a compact section with a divider. */
 .uris-s1-ctx {
     margin-top: 10px; padding-top: 8px;
     border-top: 1px solid var(--uris-border-soft);
@@ -150,7 +155,7 @@
     font-weight: 600; margin-bottom: 2px;
 }
 .uris-s1-ctx .checkbox_label { margin: 0; }
-/* Резолвер неоднозначностей переехал из context-box в панель «Референсы». */
+/* The ambiguity resolver moved from the context-box to the "References" panel. */
 .uris-refs-ambiguities { margin: 2px 0 6px; }
 .uris-param { display: inline-flex; align-items: center; gap: 4px; }
 .uris-param-label { font-size: var(--uris-font-xs); color: var(--uris-text-mut); }
@@ -225,7 +230,7 @@
 .uris-templates.uris-drop-active { outline: 2px dashed var(--uris-accent); outline-offset: -2px; border-radius: 8px; }
 /* Header radio in the template card: doubles as the "make active" click target
    (visible when collapsed). Filled accent = active, hollow ring = inactive.
-   20px — это в первую очередь кликабельная зона активации, не только индикатор. */
+   20px is first of all the clickable activation zone, not just an indicator. */
 .uris-template-status {
     flex: 0 0 auto; width: 20px; height: 20px; padding: 0; border: none; border-radius: 50%;
     cursor: pointer; transition: filter .12s, box-shadow .12s;
@@ -235,9 +240,9 @@
 .uris-template-status:not(.uris-status-active) {
     background: transparent; box-shadow: inset 0 0 0 2px var(--uris-text-mut);
 }
-/* Active template: тот же язык, что у активного коннекта во вкладке API —
-   заливка, акцентная линия рамки и левый акцент-бар на всей карточке.
-   Inset box-shadow рисует бар внутри карточки, layout не сдвигается. */
+/* Active template: the same language as the active connection in the API tab —
+   fill, accent border line and a left accent bar on the whole card.
+   The inset box-shadow draws the bar inside the card; layout does not shift. */
 .uris-template-instruction.uris-template-active {
     background: var(--uris-accent-soft);
     border-color: var(--uris-accent-line);
@@ -246,7 +251,7 @@
 /* Template-name label affordance lives on the shared .uris-preset-card-header
    rule above (pointer-events:none + :focus), so no collapsed-only override. */
 /* Delete: quiet, right-aligned, no fill - destructive action should not
-   compete with "Сделать активным". Turns red only on hover. */
+   compete with "Make active". Turns red only on hover. */
 .uris-template-instruction .uris-del {
     flex: 0 0 auto; margin-left: auto;
     background: transparent; border-color: transparent; color: var(--uris-text-mut);
@@ -255,11 +260,11 @@
     color: var(--uris-err); background: var(--uris-err-soft); border-color: var(--uris-err-line);
 }
 
-/* ── v2.3 Phase 1: Плашка референсов на вкладке «Генерация» ── */
-/* (стили status-label/panel-head см. в блоке .uris-refs-panel ниже) */
+/* ── v2.3 Phase 1: the references plate on the "Generation" tab ── */
+/* (status-label/panel-head styles: see the .uris-refs-panel block below) */
 .uris-refs-empty { font-size: var(--uris-font-sm); color: var(--uris-text-mut); padding: 2px 0; }
 
-/* Единая панель референсов (Generate tab) */
+/* Unified references panel (Generate tab) */
 .uris-refs-panel {
     background: var(--uris-surface-card);
     border: 1px solid var(--uris-border-soft);
@@ -282,8 +287,8 @@
     flex-direction: column;
     gap: 4px;
     padding-top: 4px;
-    /* Разделитель — как во всём приложении: сплошная линия --uris-border-soft
-       (раньше здесь был пунктир из белого .1, которого нет больше нигде). */
+    /* Divider — like everywhere in the app: a solid --uris-border-soft line
+       (there used to be a dotted white .1 divider that exists nowhere else). */
     border-top: 1px solid var(--uris-border-soft);
 }
 .uris-refs-keywords {
@@ -312,8 +317,8 @@
     max-width: 100%;
     padding: 2px 6px;
     border: 1px solid var(--uris-border-soft);
-    /* Пилюля + поверхность кнопок — язык чипов .uris-crumb/.uris-folder-chip
-       (были свой радиус 10px и белая подложка .04). */
+    /* Pill + button surface — the chip language of .uris-crumb/.uris-folder-chip
+       (there used to be an own 10px radius and a white .04 wash). */
     border-radius: var(--uris-radius-pill);
     background: var(--uris-surface-btn);
     font-size: var(--uris-font-sm);
@@ -350,8 +355,8 @@
     width: 100%;
     margin: 2px 0 0;
 }
-/* Отдельные карточки живут в этой же строке; когда выше есть группы папок —
-   строка отделяется тем же пунктиром, что раньше был у группы карточек. */
+/* Loose cards live in this same row; when folder groups exist above, the row
+   is separated by the same divider the card group used to have. */
 .uris-refs-whitelist-actions:not(:first-child) {
     margin-top: 10px;
     padding-top: 8px;
@@ -380,9 +385,9 @@
 }
 .uris-folder-picker-item.uris-pick-selected { border-color: var(--uris-accent); }
 
-/* Миниатюра-чип превью: 44×44 вариант удалён — был мёртвым,
-   каскад CSS выбирал 64×64 декларацию ниже (v3-redesign).
-   Оставшиеся правила (.uris-ref-chip-icon) не дублируются. */
+/* Preview chip thumbnail: the 44×44 variant removed — it was dead,
+   the CSS cascade picked the 64×64 declaration below (v3-redesign).
+   The remaining rules (.uris-ref-chip-icon) are not duplicated. */
 .uris-effective-ref-remove {
     position: absolute;
     top: 1px;
@@ -458,7 +463,7 @@
     border: 1px solid var(--SmartThemeBorderColor, #444);
     background: rgba(0,0,0,.3);
     flex: 0 0 56px;
-    cursor: zoom-in; /* тап по тайлу — открыть просмотрщик (крестик — удаление) */
+    cursor: zoom-in; /* tap on a tile opens the viewer (the ✕ removes) */
 }
 .uris-ref-chip-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .uris-refs-add-tile {
@@ -492,28 +497,29 @@
     margin-bottom: 6px;
 }
 
-/* ── Studio scope (генерация вне чата, welcome screen) ── */
-/* Сцена в студии: редактируемый источник Stage 1 вместо read-only эксерпта. */
+/* ── Studio scope (generation outside chat, welcome screen) ── */
+/* The studio scene: an editable Stage 1 source instead of a read-only excerpt. */
 .uris-studio-scene { max-height: none; }
 .uris-scene-area {
     width: 100%; resize: vertical; min-height: 54px;
     font-size: var(--uris-font-sm); line-height: 1.4;
 }
-/* Бейдж скоупа студии в тулбаре галереи. */
+/* The studio scope badge in the gallery toolbar. */
 .uris-gallery-scope {
     font-size: var(--uris-font-xs); color: var(--uris-text-mut);
     background: var(--uris-surface-card); border: 1px solid var(--uris-border-soft);
     padding: 2px 8px; border-radius: var(--uris-radius-pill); white-space: nowrap;
 }
 
-/* ── Visual aspect picker (Стороны) ── */
-/* Позиционирующий контейнер — вся строка параметров (не спан «Стороны»):
-   поповер всегда целиком внутри окна, на мобильной раскладке не уезжает
-   за край, ширина считается от контейнера, а не от вьюпорта. */
+/* ── Visual aspect picker (Aspect ratio) ── */
+/* The positioning container is the whole params row (not the "Aspect" span):
+   the popover always stays fully inside the window, never slides off the edge
+   on the mobile layout; its width is computed from the container, not the
+   viewport. */
 .uris-gen-params { position: relative; }
 /* Static-size trigger: fixed width, text + caret only (the preview shape
    would duplicate the active tile) — picking any ratio never resizes the
-   button or shifts the Модель selector beside it. */
+   button or shifts the Model selector beside it. */
 .uris-aspect-trigger {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     width: 96px; flex-shrink: 0; padding: 3px 6px; font-size: var(--uris-font-sm);
@@ -522,7 +528,7 @@
 }
 .uris-aspect-trigger:hover { border-color: var(--uris-accent-line); }
 .uris-aspect-trigger-label { width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
-/* Caret matches the Модель select's affordance. */
+/* Caret matches the Model select's affordance. */
 .uris-aspect-trigger-caret { font-size: 10px; line-height: 1; color: var(--uris-text-mut); }
 .uris-aspect-shape {
     display: inline-block; flex: none;

@@ -2,10 +2,10 @@
 
 /* ── Settings panel: source picker ── */
 .uris_field_group { margin: 8px 6px; }
-.uris_field_label { display: block; font-size: 0.78em; font-weight: 600; opacity: var(--uris-o-70); margin-bottom: 5px; }
-.uris_hint { display: block; font-size: 0.75em; opacity: var(--uris-o-50); margin-top: 4px; line-height: 1.4; }
+.uris_field_label { display: block; font-size: var(--uris-font-sm); font-weight: 600; opacity: var(--uris-o-70); margin-bottom: 5px; }
+.uris_hint { display: block; font-size: var(--uris-font-xs); opacity: var(--uris-o-50); margin-top: 4px; line-height: 1.4; }
 
-/* Segmented source picker (Профиль / Свой) */
+/* Segmented source picker (Profile / Custom) */
 .uris_seg { display: flex; gap: 4px; background: var(--uris-surface-btn); border-radius: var(--uris-radius-card); padding: 3px; }
 .uris_seg_btn {
     flex: 1; padding: 8px 6px; border: none; border-radius: var(--uris-radius); cursor: pointer;
@@ -23,9 +23,9 @@
 
 /* ── CORS-proxy status indicator ── */
 
-/* ── autoFetch: таблица стратегий хостов ── */
+/* ── autoFetch: host strategy table ── */
 
-/* ── Вкладка «Настройки» ── */
+/* ── Settings tab ── */
 .uris-settings { display: flex; flex-direction: column; gap: 10px; }
 .uris-settings-section {
     background: var(--uris-surface-card);
@@ -47,13 +47,17 @@
     min-width: 42px; text-align: right; font-size: var(--uris-font-sm);
     color: var(--uris-text-strong); font-variant-numeric: tabular-nums;
 }
-.uris-settings-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.uris-settings-actions .uris-btn { flex: 1 1 auto; }
+/* Action grid (Data & diagnostics and friends). flex-grow stretched the last
+   row's two buttons across the whole line (one left, one right, a void in
+   the middle). grow:0 keeps every button at its natural width and the wrap
+   reads as a neat left-aligned list. */
+.uris-settings-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; }
+.uris-settings-actions .uris-btn { flex: 0 1 auto; min-width: 0; }
 
-/* ── Разворачиваемый редактор текста (кнопка у компактных полей) ──
-   Паттерн ST: компактное поле + иконка fa-maximize -> большой popup-редактор
-   (native <dialog> через callGenericPopup, класс maximized_textarea — его
-   подхватывают редактор-экстеншны вроде CodeMirror). */
+/* ── Expandable text editor (button next to compact fields) ──
+   The ST pattern: a compact field + a fa-maximize icon -> a large popup editor
+   (native <dialog> via callGenericPopup, the maximized_textarea class —
+   editor extensions like CodeMirror pick it up). */
 .uris-expand-btn {
     width: 26px; height: 26px;
     display: inline-flex; align-items: center; justify-content: center;
@@ -65,24 +69,27 @@
 .uris-expand-btn:hover { color: var(--uris-text-strong); background: var(--uris-surface-btn-hover); border-color: var(--uris-border); }
 .uris-expand-btn:disabled { opacity: var(--uris-o-50); cursor: default; }
 
-/* Угловой вариант (поле промпта в Генерации): поверх правого верхнего угла
-   textarea, поэтому полю добавлен отступ справа, чтобы текст не уходил под
-   кнопку. */
+/* Corner variant (the prompt field in Generation): sits over the textarea's
+   top-right corner, so the field gets a right padding to keep text from
+   sliding under the button. */
 .uris-prompt-card .uris-expand-btn { position: absolute; top: 16px; right: 16px; }
 .uris-prompt-card .uris-prompt-area { padding-right: 34px; }
 
-/* Вариант в строке заголовка поля (инструкция шаблона). */
+/* Variant in the field's header row (template instruction). */
 .uris-field-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 2px; }
 .uris-field-head .uris-expand-btn { width: 22px; height: 22px; font-size: var(--uris-font-sm); }
 
-/* Контент popup-редактора (рендерится в ST-диалоге, не в нашем окне).
-   Обёртка растягивается на .popup-content (аналог height100p у ядра в
-   chats.js), textarea добирает остаток высоты через flex: 1. */
+/* Popup editor content (rendered in an ST dialog, not our window). The
+   wrapper stretches over .popup-content (the core's height100p analogue in
+   chats.js); the textarea takes the remaining height via flex: 1. */
 .uris-text-editor { display: flex; flex-direction: column; height: 100%; }
 .uris-text-editor-title { font-weight: 600; margin-bottom: 6px; }
 .uris-text-editor .maximized_textarea { width: 100%; flex: 1 1 auto; min-height: 45vh; resize: vertical; }
 
-/* ── Уведомления (вкладка «Настройки»): этап = тумблер + звук + ▶ ── */
-.uris-notify-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+/* ── Notifications (Settings tab): stage = toggle + sound + ▶ ──
+   Centered alignment + a 6px gap between the select and the play button:
+   the select's native padding made it taller than the 26px button, and the
+   row's baseline drift was visible on both. */
+.uris-notify-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
 .uris-notify-row .checkbox_label { flex: 1 1 auto; min-width: 0; margin: 0; }
-.uris-notify-row .uris-notify-select { flex: 0 0 130px; min-width: 0; padding: 2px 4px; font-size: var(--uris-font-sm); }
+.uris-notify-row .uris-notify-select { flex: 0 0 130px; min-width: 0; padding: 2px 4px; font-size: var(--uris-font-sm); line-height: 1.4; }

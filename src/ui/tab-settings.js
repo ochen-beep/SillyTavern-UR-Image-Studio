@@ -7,7 +7,7 @@ import {
     state, saveSettings, applyUiScale, applyFontScale, showConfirmModal, error, DISPLAY_NAME, escapeHtml, UNSTABLE_BADGE,
     UI_SCALE_MIN, UI_SCALE_MAX, UI_SCALE_STEP, UI_SCALE_DEFAULT, normalizeUiScale,
     FONT_SCALE_MIN, FONT_SCALE_MAX, FONT_SCALE_STEP, FONT_SCALE_DEFAULT, normalizeFontScale,
-    NOTIFY_SOUNDS, normalizeNotifyVolume, debounce,
+    NOTIFY_SOUNDS, normalizeNotifyVolume, normalizeStage1Budget, debounce,
 } from '../core.js';
 import { playStageSound } from '../notify.js';
 import { runExport, runImportInteractive } from '../data-port.js';
@@ -115,6 +115,12 @@ export function render(root) {
                 <small class="uris-hint">Если прямой запрос к шлюзу ушёл «без ответа», задача один раз переотправится сама — следующая попытка пойдёт через прокси. Выключено по умолчанию: повтор возможной уже оплаченной генерации — на вашей совести.</small>
                 <label class="checkbox_label"><input type="checkbox" id="uris_send_plugin_name" ${state.settings.sendPluginName !== false ? 'checked' : ''}><span>Отправлять имя плагина шлюзам AniworldAI</span></label>
                 <small class="uris-hint">Для коннектов на *.aniworldai.org к запросам добавляется служебный заголовок «X-Title: UR-Image-Studio/версия» — атрибуция плагина без каких-либо данных пользователя. Отключите, если не хотите, чтобы шлюз знал об использовании расширения.</small>
+                <div class="uris-field">
+                    <label for="uris_s1_budget">Общий бюджет контекста Stage 1, символов (0 — без ограничения)</label>
+                    <input type="number" class="text_pole uris-w-num-lg" id="uris_s1_budget" min="0" max="1000000" step="1000" inputmode="numeric"
+                        value="${Number.isFinite(state.settings.stage1ContextBudget) ? state.settings.stage1ContextBudget : 120000}">
+                    <small class="uris-hint">Лимит полезной нагрузки Шага 1 (сцена + референсы + контекстные блоки). При превышении хвостовые блоки обрезаются первыми, сцена — последней. Сами блоки включаются во вкладке «Генерация» → «Дополнительно».</small>
+                </div>
             </section>
             <section class="uris-settings-section">
                 <h3>Внешний мост <small class="uris-hint">(эксперимент)</small></h3>
@@ -308,6 +314,16 @@ function bindBehaviorToggles(root) {
     root.querySelector('#uris_shell_click_action')?.addEventListener('change', e => {
         const value = String(e.target.value || '');
         if (['lightbox', 'tab', 'none'].includes(value)) state.settings.shellClickAction = value;
+        saveSettings();
+    });
+    root.querySelector('#uris_s1_budget')?.addEventListener('change', e => {
+        // Clamped, persisted, mirrored back (same field contract as the
+        // Generate tab's history depth). 0 = no limit; garbage falls back
+        // to the default — an accidentally cleared field must not disable
+        // the cap (Number('') === 0 would mean "no limit").
+        const budget = normalizeStage1Budget(e.target.value);
+        state.settings.stage1ContextBudget = budget;
+        e.target.value = String(budget);
         saveSettings();
     });
 }

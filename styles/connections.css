@@ -1,6 +1,6 @@
 /* API/Connections tab: presets, connection cards, model toggle. Split from style.css (hygiene 2026-10-25); imported by the root sheet. */
 
-/* ── Пресеты ── */
+/* ── Presets ── */
 .uris-accordion { margin-bottom: 8px; }
 .uris-acc-header { cursor: pointer; padding: 6px 0; border-bottom: 1px solid var(--uris-border-soft); }
 .uris-acc-body { padding: 8px 0; }
@@ -9,12 +9,12 @@
     border: 1px solid var(--uris-border-soft); margin-bottom: 8px;
     display: flex; flex-direction: column; gap: 6px;
 }
-/* Шапка карты (accordion): вся полоса - тумблер сворачивания. Имя — подпись
-   (span в шаблонах; переименование — через модалку карандаша, инлайн-ввод
-   удалён: он растягивался на всю строку и коммитился случайным кликом).
-   В коннектах .uris-server-name остался инпутом: pointer-events:none по
-   умолчанию, карандаш переводит в режим ввода через :focus. Кнопки в шапке
-   (радио, карандаш) не сворачивают. */
+/* Card header (accordion): the whole strip is a collapse toggle. The name is a
+   caption (span in templates; renaming goes through the pencil modal — inline
+   input was removed: it stretched over the whole row and committed on
+   accidental clicks). In connections .uris-server-name stayed an input:
+   pointer-events:none by default, the pencil switches it into edit mode via
+   :focus. Buttons in the header (radio, pencil) do not collapse. */
 .uris-preset-card-header {
     display: flex; align-items: center; gap: 8px; cursor: pointer;
 }
@@ -41,17 +41,17 @@
 .uris-name-edit:hover,
 .uris-template-export:hover { color: var(--uris-text-strong); background: var(--uris-surface-btn); }
 
-/* Drag & drop порядка карточек (шаблоны, коннекты): ghost и grabbing-курсор
-   переиспользуют блок .uris-drag-ghost у чипов референсов (z-слой --uris-z-ghost);
-   тут только приглушение исходной карточки. */
+/* Card order drag & drop (templates, connections): the ghost and grabbing
+   cursor reuse the .uris-drag-ghost block from reference chips (--uris-z-ghost
+   layer); here we only dim the source card. */
 .uris-drag-source { opacity: .4; }
 .uris-preset-card.uris-collapsed .uris-preset-card-body { display: none; }
 .uris-preset-card-body { display: flex; flex-direction: column; gap: 6px; }
 .uris-add-btn { width: 100%; }
 
-/* ── Коннекты / Контент ── */
-/* Индикатор наличия API-ключа (сам ключ НЕ выводится — только статус) */
-/* Кнопки в строке модели */
+/* ── Connections / Content ── */
+/* API-key presence indicator (the key itself is never shown — status only) */
+/* Buttons in the model row */
 .uris-fetch-models.loading i { animation: uris-spin .8s linear infinite; }
 @keyframes uris-spin { to { transform: rotate(360deg); } }
 
@@ -59,17 +59,17 @@
 .uris-server-connections {
     display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px;
 }
-/* Box-оформление (padding/border/фон) наследуется от .uris-preset-card. */
+/* Box styling (padding/border/background) is inherited from .uris-preset-card. */
 .uris-server-connection .uris-row { margin-bottom: 0; }
 .uris-server-connection .uris-server-name { flex: 1; min-width: 0; }
 .uris-server-connection .uris-server-route-summary {
     flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font-size: .85em; color: var(--uris-text-mut);
+    font-size: var(--uris-font-xs); color: var(--uris-text-mut);
 }
 /* Header radio: ring color = connection readiness (red/amber/green, classes
    uris-status-* preserved for tests), filled accent = active. Doubles as the
    "make active" click target. See headerStatus() in server-connection-form.js.
-   20px — стандарт кликабельной зоны активации для карточек (как у шаблонов). */
+   20px — the standard clickable activation zone for cards (like templates). */
 .uris-server-status {
     flex: 0 0 auto; width: 20px; height: 20px; padding: 0; border: none; border-radius: 50%;
     cursor: pointer; background: transparent; box-shadow: inset 0 0 0 2px var(--uris-text-mut);
@@ -95,14 +95,25 @@
 .uris-server-warning{
     padding: 6px 8px; border-radius: var(--uris-radius);
     font-size: var(--uris-font-sm); line-height: 1.4;
-}.uris-server-warning{
+}
+.uris-server-warning{
     color: var(--uris-warn); background: var(--uris-warn-soft);
     border: 1px solid var(--uris-warn-line);
 }
+/* One label column for every form row of the card: the base .uris-row label
+   is a 90px min-width that grows with content, so a long caption
+   ("Параметры изображений Chat Completions") pushed its select right while
+   short rows kept a 90px gutter — the fields started at ragged x-positions.
+   A fixed 170px + a 12px gap aligns every control on one vertical line. */
+.uris-server-connection .uris-row label {
+    width: 170px; min-width: 170px; max-width: 170px;
+    flex: 0 0 170px;
+}
+.uris-server-connection .uris-row { gap: 12px; }
 .uris-server-manual-mode .uris-row { margin-bottom: 0; }
 .uris-server-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 /* Delete: quiet, right-aligned, no fill - mirrors .uris-template-instruction .uris-del
-   so the destructive action never outshouts "Обновить модели". Turns red on hover. */
+   so the destructive action never outshouts "Refresh models". Turns red on hover. */
 .uris-server-connection .uris-server-delete {
     flex: 0 0 auto; margin-left: auto;
     background: transparent; border-color: transparent; color: var(--uris-text-mut);
@@ -112,8 +123,8 @@
 }
 /* Server-name label affordance lives on the shared .uris-preset-card-header rule
    above (pointer-events:none + :focus), so no collapsed-only override is needed.
-   (Мёртвые .uris-server-save/.uris-server-cancel удалены: кнопки строятся на
-   .uris-btn-confirm/.uris-btn-subtle — стили были их точной копией.) */
+   (Dead .uris-server-save/.uris-server-cancel removed: the buttons are built on
+   .uris-btn-confirm/.uris-btn-subtle — these styles were their exact copy.) */
 .uris-server-probe.uris-server-loading,
 .uris-server-probe.loading { cursor: wait; }
 .uris-server-probe.uris-server-loading::before,
