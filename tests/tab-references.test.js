@@ -521,12 +521,12 @@ test('mobile: группа открывает подэкран «Все из г�
     root.removeChild(el);
 });
 
-test('mobile: долгий тап по строке папки — меню действий; «Правка…» на мобиле нет', async (t) => {
+test('mobile: долгий тап по строке папки — меню действий; «Правка…» renames via modal', async (t) => {
     const { document, root } = makeFakeDocument();
     globalThis.document = document;
     globalThis.document.body = root;
 
-    const { createFolder } = await import('../src/refs-library.js');
+    const { createFolder, listFolders } = await import('../src/refs-library.js');
     const folder = await createFolder('NPC');
     const { render, __resetMobileNavForTests } = await import('../src/ui/tab-references.js');
     __resetMobileNavForTests();
@@ -545,9 +545,20 @@ test('mobile: долгий тап по строке папки — меню де
     assert.ok(overlay, 'нижний лист меню открыт');
     const ids = [...overlay.querySelectorAll('.uris-action-menu-item')].map(b => b.dataset.id);
     assert.ok(ids.includes('pin'), 'пин доступен с телефона (раньше звёздочки на мобиле не было)');
-    assert.equal(ids.includes('edit'), false, '«Правка…» без мобильного редактора не показывается');
+    assert.ok(ids.includes('edit'), 'rename available from mobile');
     assert.ok(ids.includes('move'), 'перемещение доступно');
     assert.ok(ids.includes('delete'), 'удаление доступно');
+
+    // «Правка…» on mobile — an input modal instead of the sidebar's inline editor.
+    // Earlier tests swap globalThis.SillyTavern for a one-off context — restore
+    // the stable one (same pattern as the showPoolPicker test below).
+    globalThis.SillyTavern = { getContext: () => _ctx, libs: { localforage: makeLocalforage() } };
+    _ctx.POPUP_TYPE = { INPUT: 'input' };
+    _ctx.callGenericPopup = async () => 'Renamed';
+    await menuItem('edit').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal((await listFolders()).find(f => f.id === folder.id).name, 'Renamed', 'name persisted');
+    assert.equal(document.body.querySelector('.uris-action-menu'), null, 'menu closed before the modal');
 
     root.removeChild(el);
 });

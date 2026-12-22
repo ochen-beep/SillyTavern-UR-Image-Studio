@@ -276,7 +276,6 @@ export function removeViewportSync() {
 // со скроллом страницы (см. clampWindowToViewport).
 const MIN_WIDTH = 320;
 const MIN_HEIGHT = 360;
-const MIN_VISIBLE_PX = 100;
 
 /**
  * Pure clamp of a floating window rect into the viewport.
@@ -285,8 +284,10 @@ const MIN_VISIBLE_PX = 100;
  * (public/style.css), which makes <html> the containing block for
  * `position: fixed`. A window opened while the chat is scrolled therefore
  * rides the page and its header can leave the viewport entirely. The clamp
- * keeps at least MIN_VISIBLE_PX of the window reachable from every edge and
- * pushes the header below the ST top bar, which paints above the window.
+ * keeps the whole window inside the viewport — every edge gets the same
+ * symmetric treatment (there is no reason to let it sink past the bottom or
+ * right edge while the top/left edges forbid it) — and pushes the header
+ * below the ST top bar, which paints above the window.
  *
  * @param {{left:number, top:number, width:number, height:number}} rect
  * @param {{width:number, height:number}} viewport
@@ -299,12 +300,11 @@ export function clampWindowGeometry(rect, viewport, { topInset = 0 } = {}) {
     const inset = Math.max(0, Math.min(Number(topInset) || 0, Math.max(0, vh - 1)));
     const width = Math.min(Math.max(MIN_WIDTH, Number(rect?.width) || MIN_WIDTH), vw || MIN_WIDTH);
     const height = Math.min(Math.max(MIN_HEIGHT, Number(rect?.height) || MIN_HEIGHT), vh || MIN_HEIGHT);
-    const minLeft = Math.min(0, vw - width);
-    const maxLeft = Math.max(minLeft, vw - MIN_VISIBLE_PX);
-    const minTop = inset;
-    const maxTop = Math.max(minTop, vh - MIN_VISIBLE_PX);
-    const left = Math.min(maxLeft, Math.max(minLeft, Number(rect?.left) || 0));
-    const top = Math.min(maxTop, Math.max(minTop, Number(rect?.top) || 0));
+    const left = Math.max(0, Math.min(Number(rect?.left) || 0, vw - width));
+    // The inset wins over full coverage: the ST top bar paints over the
+    // window, so a header under it is worse than a bottom hanging off —
+    // only reachable when vh - inset < height (tiny viewports).
+    const top = Math.max(inset, Math.min(Number(rect?.top) || 0, vh - height));
     return { left, top, width, height };
 }
 
@@ -897,4 +897,4 @@ function startResize(e, el) {
 }
 
 // Test seam: pure geometry math (same pattern as _testFloatingLauncher).
-export const _testWindowGeometry = { clampWindowGeometry, MIN_VISIBLE_PX, MIN_WIDTH, MIN_HEIGHT };
+export const _testWindowGeometry = { clampWindowGeometry, MIN_WIDTH, MIN_HEIGHT };

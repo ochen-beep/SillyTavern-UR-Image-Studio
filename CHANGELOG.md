@@ -6,6 +6,17 @@ in the git log.
 
 ## [Unreleased]
 
+### Changed
+- The Stage 1 context budget field moved from the Generate tab (Advanced) to
+  Settings → Behavior: a global Stage 1 concern, not a per-post generation
+  parameter. Same field id and clamping contract; the context-block toggles
+  stay on the Generate tab.
+- Reference pool tiles (uris-pool-grid) share one 96px minimum everywhere
+  (tab, mobile grid, picker dialogs); tiles no longer shrink when the window
+  widens (auto-fill packed an extra column before).
+- Folder long-press/context menu: the «Правка…» item works on mobile too —
+  it renames via an input modal instead of the desktop-only inline editor.
+
 ### Added
 - Seed as a first-class generation parameter: «Seed» field in Дополнительно
   (empty = random, 0 is a valid seed), persisted per chat or globally, carried

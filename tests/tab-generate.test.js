@@ -1865,33 +1865,3 @@ test('stage-1 history depth: compact number field takes any value 0–100, clamp
 
     state.settings.stage1HistoryDepth = 0;
 });
-
-test('stage-1 budget: number field clamps 0–1M, persists, garbage falls back to default', async () => {
-    const els = new Map();
-    const makeEl = () => {
-        const el = { value: '', listeners: {} };
-        el.addEventListener = (type, fn) => { el.listeners[type] = fn; };
-        return el;
-    };
-    const root = { querySelector: sel => { if (!els.has(sel)) els.set(sel, makeEl()); return els.get(sel); } };
-    tabGenerate.bindGenerate(root);
-    const budget = els.get('#uris_s1_budget');
-    assert.ok(budget, 'budget field is bound');
-
-    const fire = value => { budget.value = value; budget.listeners.change({ target: budget }); };
-    fire('500000');
-    assert.equal(state.settings.stage1ContextBudget, 500000, 'in-range value persists');
-    assert.equal(budget.value, '500000', 'field mirrors the effective value');
-
-    fire('2000000');
-    assert.equal(state.settings.stage1ContextBudget, 1000000, 'above-range clamps to 1M');
-    assert.equal(budget.value, '1000000');
-
-    fire('-5');
-    assert.equal(state.settings.stage1ContextBudget, 0, 'negative clamps to 0 (no limit)');
-
-    fire('abc');
-    assert.equal(state.settings.stage1ContextBudget, 120000, 'non-numeric falls back to default');
-
-    state.settings.stage1ContextBudget = 120000;
-});

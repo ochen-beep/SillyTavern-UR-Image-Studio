@@ -318,13 +318,21 @@ export async function openFolderMenu({ root, folder, folders, x = null, y = null
                 await _rerenderAll?.(root);
             } },
         { id: 'edit', icon: 'fa-solid fa-pencil', label: 'Правка…',
-          // На мобиле инлайн-редактора папок нет (правка — через «Управление папками»),
-          // мёртвый пункт меню не показываем.
-          hidden: mobile,
-          onSelect: async () => {
-            refsView.editingFolderId = folder.id;
-            await _rerenderAll?.(root);
-        } },
+          // Mobile: the sidebar's inline editor lives in the desktop layout only,
+          // so the menu item renames via an input modal instead.
+          onSelect: mobile
+            ? async () => {
+                const name = await showInputModal(`Rename folder («${folder.name}»):`, folder.name);
+                if (!name || name === folder.name) return;
+                await updateFolder(folder.id, { name });
+                // The mobile stack has no sidebar hook (renderSidebar never ran)
+                // — refreshActive re-renders the active tab from the outside.
+                refreshActive();
+            }
+            : async () => {
+                refsView.editingFolderId = folder.id;
+                await _rerenderAll?.(root);
+            } },
     ];
     if (!folder.parentId) {
         items.push({ id: 'subfolder', icon: 'fa-solid fa-folder-plus', label: 'Новая подпапка', onSelect: async () => {

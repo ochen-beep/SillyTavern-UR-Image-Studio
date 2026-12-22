@@ -196,6 +196,32 @@ test('behavior toggles persist debug mode and global params flags', async () => 
     assert.equal(state.settings.useParametersForAllChats, true);
 });
 
+// Moved here from the Generate tab (Advanced): a global Stage 1 concern,
+// not a per-post generation param. Same id, same clamping contract.
+test('stage-1 budget field: clamps 0–1M, persists, mirrors the effective value', async () => {
+    const root = makeRoot();
+    render(root);
+    const budget = root.querySelector('#uris_s1_budget');
+    assert.ok(budget, 'budget field must render in the Behavior section');
+
+    const fire = async value => { budget.value = value; await budget.change(); };
+    await fire('500000');
+    assert.equal(state.settings.stage1ContextBudget, 500000, 'in-range value persists');
+    assert.equal(budget.value, '500000', 'field mirrors the effective value');
+
+    await fire('2000000');
+    assert.equal(state.settings.stage1ContextBudget, 1000000, 'above-range clamps to 1M');
+    assert.equal(budget.value, '1000000');
+
+    await fire('-5');
+    assert.equal(state.settings.stage1ContextBudget, 0, 'negative clamps to 0 (no limit)');
+
+    await fire('abc');
+    assert.equal(state.settings.stage1ContextBudget, 120000, 'non-numeric falls back to default');
+
+    state.settings.stage1ContextBudget = 120000;
+});
+
 test('render without loaded settings shows a fallback hint', () => {
     state.settings = null;
     const root = makeRoot();

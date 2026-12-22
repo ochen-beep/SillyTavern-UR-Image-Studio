@@ -212,12 +212,7 @@ export function renderGenerateMarkup(vm) {
                         <input type="number" class="text_pole uris-w-num" id="uris_s1_history" min="0" max="100" step="1" inputmode="numeric"
                             value="${Number.isFinite(state.settings.stage1HistoryDepth) ? state.settings.stage1HistoryDepth : 0}">
                     </div>
-                    <div class="uris-field">
-                        <label for="uris_s1_budget">Общий бюджет контекста Stage 1, символов (0 — без ограничения)</label>
-                        <input type="number" class="text_pole uris-w-num" id="uris_s1_budget" min="0" max="1000000" step="1000" inputmode="numeric"
-                            value="${Number.isFinite(state.settings.stage1ContextBudget) ? state.settings.stage1ContextBudget : 120000}">
-                    </div>
-                    <small class="uris-hint">Дополнительный контекст текстового Шага 1: выбранные блоки уходят в LLM вместе со сценой. При превышении бюджета (сцена + референсы + блоки) хвостовые блоки обрезаются первыми, сцена — последней.</small>
+                    <small class="uris-hint">Дополнительный контекст текстового Шага 1: выбранные блоки уходят в LLM вместе со сценой. При превышении бюджета (сцена + референсы + блоки; лимит задаётся в «Настройки» → «Поведение») хвостовые блоки обрезаются первыми, сцена — последней.</small>
                 </div>
             </details>
 
