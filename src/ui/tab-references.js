@@ -37,6 +37,7 @@ let _cw = 600;
 let _ro = null;
 
 export function render(root) {
+    refsView.liveRoot = root;
     root.classList.add('uris-body-flush');
     // _mobileScreen is NOT reset here: render() doubles as refreshActive(), and
     // an unconditional reset kicked mobile users from card/grid back to the
@@ -246,10 +247,21 @@ function _renderToolbar(root, folders) {
  * Filter refs by search substring over name and aliases. Shared by the desktop
  * grid and both mobile tile renderers (three former inline copies).
  */
+// Latest-started grid render wins: a debounced search firing after the tab was
+// re-entered holds a torn-down host and a stale query.
+let _gridRenderEpoch = 0;
+
 async function _renderGrid(root, folders, refsOverride, searchQuery = '') {
+    if (root !== refsView.liveRoot) return;   // a torn-down tab: its pending search must not touch shared state
+    const epoch = ++_gridRenderEpoch;
     const host = root.querySelector('#urisRefsGrid');
     if (!host) return;
     const refs = refsOverride ?? await listRefs();
+    // The grid was rebuilt or re-rendered while this call waited: a stale
+    // render must not overwrite `refsView.gridRefs` — the live grid's context
+    // menu looks the tile's reference up in it, and with a stale list there
+    // the menu silently does not open.
+    if (epoch !== _gridRenderEpoch || host !== root.querySelector('#urisRefsGrid')) return;
     const filtered = refsForActiveFilter(refs, folders);
     const searched = filterRefsBySearch(filtered, searchQuery);
     refsView.gridRefs = searched;

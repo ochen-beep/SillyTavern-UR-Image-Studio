@@ -23,6 +23,10 @@ export const refsView = {
     // handlers outlive any single render and resolve tiles through it.
     gridRefs: [],
     gridFolders: [],
+    // The root passed to the last render(). Both grids (desktop and mobile)
+    // write the snapshot only for this root: a debounced search that fires
+    // after its screen was torn down must not overwrite the live grid's list.
+    liveRoot: null,
 };
 
 /** Mobile stack breakpoint, measured against the tab container width. */

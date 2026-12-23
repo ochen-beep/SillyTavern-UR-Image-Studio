@@ -1194,3 +1194,82 @@ test('grid: удалённый референс исчезает из сетки
         root.removeChild(el);
     }
 });
+
+test('grid: отложенный поиск по уже разобранной сетке не портит состояние живой сетки', async () => {
+    // Регрессия (2026-12-23): debounce поиска стрелял после того, как вкладку
+    // перерисовали, и его _renderGrid писал в refsView.gridRefs отфильтрованный
+    // список поверх чужой сетки — меню по плитке живой сетки молча не открывалось.
+    const { document, root } = makeFakeDocument();
+    globalThis.document = document;
+    globalThis.document.body = root;
+    const { createRef } = await import('../src/refs-library.js');
+    await createRef({ name: 'Mira', imagePath: '/m.png' });
+    const other = await createRef({ name: 'Other', imagePath: '/o.png' });
+    const { render } = await import('../src/ui/tab-references.js');
+    const oldEl = makeTabEl(document, 600);
+    root.appendChild(oldEl);
+    await render(oldEl);
+    await [...oldEl.querySelectorAll('.uris-folder-item')].find(item => item.dataset.folder === 'all').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const search = oldEl.querySelector('#urisRefsSearch');
+    search.value = 'mira';
+    search.dispatchEvent({ type: 'input', target: search, currentTarget: search });   // debounce armed (150 ms)
+    root.removeChild(oldEl);                       // the tab is torn down before it fires
+    const el = makeTabEl(document, 600);
+    root.appendChild(el);
+    await render(el);
+    await [...el.querySelectorAll('.uris-folder-item')].find(item => item.dataset.folder === 'all').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 200));   // the stale search render fires here
+    try {
+        const tile = [...el.querySelectorAll('.uris-pool-tile')].find(x => x.dataset.refId === other.id);
+        assert.ok(tile, 'живая сетка показывает обе плитки');
+        tile.dispatchEvent({ type: 'contextmenu', clientX: 5, clientY: 6, preventDefault: () => {} });
+        assert.ok(menuOverlay(), 'меню по плитке живой сетки открывается');
+    } finally {
+        root.removeChild(el);
+    }
+});
+
+test('grid: отложенный поиск мобильной сетки по снятому экрану не портит состояние настольной сетки', async () => {
+    // Регрессия (2026-12-23): debounce мобильного поиска стрелял после ухода
+    // с мобильного экрана и его _renderTiles писал отфильтрованный список в
+    // refsView.gridRefs поверх настольной сетки — меню по её плитке молча не
+    // открывалось. Падал время от времени тест «grid: удалённый референс исчезает…».
+    const { document, root } = makeFakeDocument();
+    globalThis.document = document;
+    globalThis.document.body = root;
+    const { createRef } = await import('../src/refs-library.js');
+    await createRef({ name: 'Mira', imagePath: '/m.png' });
+    const { render } = await import('../src/ui/tab-references.js');
+
+    const mobileEl = makeTabEl(document, 380);
+    root.appendChild(mobileEl);
+    await render(mobileEl);
+    await openMobileGrid(mobileEl);
+    const search = mobileEl.querySelector('.uris-mobile-search');
+    assert.ok(search, 'mobile search box is rendered');
+    search.value = 'mira';
+    search.dispatchEvent({ type: 'input', target: search, currentTarget: search });   // debounce armed (150 ms)
+    root.removeChild(mobileEl);                       // the mobile screen is torn down before it fires
+
+    // The data changes under the pending search (as between two screens in real use).
+    resetRefStoreForTests();
+    setRefStoreForTests(makeReferenceStore());
+    const other = await createRef({ name: 'Other', imagePath: '/o.png' });
+
+    const el = makeTabEl(document, 600);
+    root.appendChild(el);
+    await render(el);
+    await [...el.querySelectorAll('.uris-folder-item')].find(item => item.dataset.folder === 'all').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    try {
+        await new Promise(resolve => setTimeout(resolve, 200));   // the stale mobile search fires here
+        const tile = [...el.querySelectorAll('.uris-pool-tile')].find(x => x.dataset.refId === other.id);
+        assert.ok(tile, 'настольная сетка показывает обе плитки');
+        tile.dispatchEvent({ type: 'contextmenu', clientX: 5, clientY: 6, preventDefault: () => {} });
+        assert.ok(menuOverlay(), 'меню по плитке настольной сетки открывается');
+    } finally {
+        root.removeChild(el);
+    }
+});

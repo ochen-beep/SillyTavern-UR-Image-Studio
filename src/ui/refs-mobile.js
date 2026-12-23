@@ -261,6 +261,7 @@ async function _renderMobileGrid(root) {
     // to jump to the end after each character. Now _renderTiles only updates
     // the card grid and the counter, preserving focus and caret position.
     const _renderTiles = () => {
+        if (root !== refsView.liveRoot) return;   // a torn-down screen: its pending search must not touch shared state
         const q = refsView.mobileSearchQuery.trim().toLowerCase();
         const list = filterRefsBySearch(filtered, q);
         const count = host.querySelector('#urisMobileCount');
