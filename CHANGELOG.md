@@ -7,6 +7,14 @@ in the git log.
 ## [Unreleased]
 
 ### Changed
+- Gallery shards now hold 50 cards (about 250 KB) instead of 250, and
+  shards written by older builds are repacked once at startup: changing one
+  card uploads a small shard instead of the whole ~1.45 MB index.
+- Storage now requires SillyTavern 1.20 or newer (declared via
+  `minimum_client_version`): stores discover their files through the
+  `/api/files/list` route instead of maintaining a manifest. Deletions are
+  recorded as tombstones, so a record deleted in one tab no longer
+  resurrects in another.
 - The Stage 1 context budget field moved from the Generate tab (Advanced) to
   Settings → Behavior: a global Stage 1 concern, not a per-post generation
   parameter. Same field id and clamping contract; the context-block toggles

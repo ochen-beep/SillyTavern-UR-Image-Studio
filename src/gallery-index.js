@@ -22,7 +22,8 @@
  * folders and are only referenced by `imagePath`.
  */
 
-import { uid, log, warn, sanitizeId, getCtx } from './core.js';
+import { uid, log, warn, sanitizeId } from './core.js';
+import { listNativeImageFolders } from './store/transport.js';
 import { listNativeImages } from './native-image-storage.js';
 import { canonicalizeNativeImagePath, NATIVE_IMAGE_FOLDER } from './native-image-path.js';
 import { createShardedFileStore } from './sharded-file-store.js';
@@ -65,6 +66,11 @@ const ALLOWED = [
     'folders',
 ];
 
+/** Cards per shard: about 250 KB, so one card change uploads a small file. */
+export const GALLERY_SHARD_TARGET = 50;
+/** A gallery shard above this many records is repacked once at startup. */
+export const GALLERY_REPACK_MAX_SHARD = GALLERY_SHARD_TARGET * 3;
+
 const galleryStore = createShardedFileStore({
     label: 'gallery',
     manifestName: GALLERY_MANIFEST_NAME,
@@ -72,7 +78,7 @@ const galleryStore = createShardedFileStore({
     monolithName: GALLERY_FILE_NAME,
     monolithKey: GALLERY_STORE_KEY,
     version: GALLERY_STORE_VERSION,
-    shardTarget: 250,
+    shardTarget: GALLERY_SHARD_TARGET,
     append: 'front',
     placeByStamp: true,
     placeStamp: r => (Number.isFinite(r?.createdAt) ? r.createdAt : 0),
@@ -84,9 +90,29 @@ const galleryStore = createShardedFileStore({
     mergeWithServer: true,
 });
 
+/**
+ * Shards written by older builds hold up to 250 cards; records never move
+ * between shards, so they are repacked once through replace(): every shard
+ * lands at GALLERY_SHARD_TARGET. Idempotent — after a repack no shard is
+ * above the threshold, and a run of the same session is memoized.
+ */
+let repackPromise = null;
+async function repackLargeShards() {
+    if (galleryStore.mode() !== 'file') return;
+    if ((galleryStore.diagnostics().maxShard ?? 0) <= GALLERY_REPACK_MAX_SHARD) return;
+    const cards = galleryStore.snapshot();
+    if (!Array.isArray(cards)) return;
+    const ok = await galleryStore.replace(cards);
+    log(`gallery: repacked ${cards.length} cards into shards of ${GALLERY_SHARD_TARGET} (${ok ? 'ok' : 'failed'})`);
+}
+
 /** Resolve the card store (probe / load) exactly once per session. */
 export function ensureGalleryStoreReady() {
-    return galleryStore.ready();
+    return galleryStore.ready().then(mode => {
+        if (mode !== 'file') return mode;
+        if (!repackPromise) repackPromise = repackLargeShards().catch(e => warn('gallery repack:', e?.message || e));
+        return repackPromise.then(() => galleryStore.mode());
+    });
 }
 
 /** Test seam: which backend the store resolved to ('file' | 'readonly' | 'unknown'). */
@@ -369,6 +395,7 @@ export function mergeFolderWithCards(paths, cards) {
 // ── Test-only surface ──
 
 export function resetGalleryStoreForTests() {
+    repackPromise = null;
     galleryStore.reset();
 }
 
@@ -383,14 +410,7 @@ async function defaultReadSidecar(path) {
 }
 
 async function defaultListFolders() {
-    const ctx = getCtx();
-    const res = await fetch('/api/images/folders', {
-        method: 'POST',
-        headers: { ...(ctx?.getRequestHeaders?.() ?? {}), 'Content-Type': 'application/json' },
-    });
-    if (!res.ok) throw new Error(`folders list failed: ${res.status}`);
-    const list = await res.json().catch(() => []);
-    return Array.isArray(list) ? list : [];
+    return listNativeImageFolders();
 }
 
 /**
