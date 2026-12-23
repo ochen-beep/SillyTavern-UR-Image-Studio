@@ -20,16 +20,15 @@ const fileServer = makeUserFileServer({
 });
 const serverFiles = fileServer.serverFiles;
 
-/** The stored card array from the in-memory server files (manifest + shards). */
+/** The stored card array from the in-memory server files (shards scanned
+ *  directly — the manifest is gone since Block 2; tombstones filtered). */
 function galleryFileDoc() {
-    const manifestText = serverFiles.get('uris_gallery_manifest.json');
-    if (!manifestText) return [];
-    const cards = [];
-    for (const row of (JSON.parse(manifestText).shards || [])) {
-        const text = serverFiles.get(`uris_gallery_shard_${row.id}.json`);
-        if (text) cards.push(...JSON.parse(text).records);
+    let cards = [];
+    for (const [name, text] of serverFiles) {
+        if (!name.startsWith('uris_gallery_shard_')) continue;
+        cards = cards.concat(JSON.parse(text).records);
     }
-    return cards;
+    return cards.filter(c => !c._del);
 }
 
 beforeEach(async () => {

@@ -32,11 +32,11 @@ import { bindAbortUI, unbindAbortUI } from './src/ui/generation-lifecycle-ui.js'
 import { createSettingsPanel } from './src/ui/settings-panel.js';
 import { setCurrentMsgId, getLastPostIndex } from './src/post-navigator.js';
 import { refreshPoolCache, ensureRefsStoreReady } from './src/refs-library.js';
-import { ensureOwnedFilesRegistered } from './src/data-care.js';
 import { sweepStaleRunningDrafts } from './src/generation-drafts.js';
 import { reportFailure, URIS_SCOPES } from './src/error-pool.js';
 import { loadDiagnosticEvents, flushDiagnosticEvents, recordDiagnosticEvent } from './src/diagnostic-events.js';
 import { flushAllFileStores, flushAllFileStoresOnUnload } from './src/file-store.js';
+import { onUploaded } from './src/store/transport.js';
 import { ensureGalleryStoreReady } from './src/gallery-index.js';
 import { ensureParamPresetStoreReady } from './src/param-presets.js';
 import { ensureStudioStoreReady } from './src/studio-scope.js';
@@ -146,23 +146,28 @@ async function init() {
         ensureParamPresetStoreReady(),
         ensureStudioStoreReady(),
     ]);
-    // Data Maid shield: re-register owned server files the registry lost
-    // (pre-registry installs, manual settings edits). Cheap, idempotent,
-    // network-free; a missing extensionSettings is a no-op inside.
-    try { ensureOwnedFilesRegistered(); } catch (e) { warn('registry sync:', e?.message || e); }
-
-    // Data Maid shield for binaries: register every URIS-owned image/thumbnail/
-    // reference path (records + uris_* orphans) BEFORE the legacy migration so
-    // even not-yet-copied files are out of the maid report from the first load.
-    void import('./src/data-care.js')
-        .then(m => m.ensureStoredBinariesRegistered())
-        .then(added => { if (added > 0) log(`shield: registered ${added} stored binaries`); })
-        .catch(e => warn('shield reconcile:', e?.message || e));
+    // Data Maid shield: derived from the server listing + live records, so it
+    // is REBUILT here instead of maintained on every upload. Fire-and-forget:
+    // the maid only reports files, so a missed rebuild is harmless — the
+    // previous shield stays in settings.
+    void import('./src/store/shield.js')
+        .then(m => m.rebuildShield())
+        .then(({ changed, entries }) => { if (changed) log(`shield: rebuilt with ${entries} entries`); })
+        .catch(e => warn('shield rebuild:', e?.message || e));
+    // Every file written later in this session re-triggers the rebuild after a
+    // short burst delay — a blob or a new shard must be protected now, not on
+    // the next page load (the Data Maid may run in this same session).
+    if (!init._shieldUploadHooked) {
+        init._shieldUploadHooked = true;
+        onUploaded(() => { void import('./src/store/shield.js').then(m => m.scheduleShieldRebuild()).catch(() => {}); });
+    }
 
     // One-shot: legacy user/images binaries (refs/thumbs) → protected
     // user/files. Fire-and-forget; idempotent, failure-safe (keeps old paths).
+    // It re-points records at fresh blobs — the shield follows afterwards.
     void import('./src/binaries-migration.js')
         .then(m => m.migrateStoredBinaries())
+        .then(() => import('./src/store/shield.js').then(m => m.rebuildShield()))
         .catch(e => warn('binaries migration:', e?.message || e));
 
     // One-shot: the settings-blob templates copy is dead weight now that the
@@ -171,6 +176,25 @@ async function init() {
         .then(m => m.dropLegacySettingsTemplates())
         .then(dropped => { if (dropped) log('purged the legacy settings-blob templates copy'); })
         .catch(e => warn('templates blob purge:', e?.message || e));
+
+    // One-shot: a settings copy of refs, folders or presets (an older import
+    // left it; a stale tab can write it back) is dead weight once the file
+    // store holds the same records.
+    void import('./src/data-port.js')
+        .then(m => m.dropDeadSettingsCopies())
+        .then(dropped => { if (dropped.length) log(`purged dead settings copies: ${dropped.join(', ')}`); })
+        .catch(e => warn('dead settings copies purge:', e?.message || e));
+
+    // Daily silent care (storage unification §5.5): orphan blobs die after two
+    // daily runs ≥ 24 h apart. Skipped entirely while a generation is active —
+    // nothing here may ever race or block a paid run (the clock stays put and
+    // the next startup runs it instead).
+    if (state.activeGenerations.size === 0) {
+        void import('./src/data-care.js')
+            .then(m => m.runDailyCare())
+            .then(({ ran, deleted }) => { if (ran && deleted.length) log(`care: removed ${deleted.length} orphan file(s)`); })
+            .catch(e => warn('daily care:', e?.message || e));
+    }
 
     // v4: 6 tabs (API / References / Generation / Gallery / Templates / Settings)
     // Lazy render: a tab module loads on first open, not at tavern startup

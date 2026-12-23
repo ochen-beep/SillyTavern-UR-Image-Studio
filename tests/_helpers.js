@@ -64,6 +64,22 @@ export function mockFetch(handler) {
             stubServerFiles.set(body.name, Buffer.from(body.data, 'base64').toString('utf8'));
             return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
         }
+        // /api/files/list answers with an array filtered by prefix: the store's
+        // ready() and its pre-write listing rely on that route (SillyTavern ≥ 1.20);
+        // a handler's non-array answer counts as malformed and blocks all writes.
+        if (realUrl === '/api/files/list' && options.method === 'POST') {
+            const { prefix = '' } = JSON.parse(options.body ?? '{}');
+            const names = [...stubServerFiles.keys()].filter(name => name.startsWith(prefix)).sort();
+            return { ok: true, status: 200, json: async () => names, text: async () => JSON.stringify(names) };
+        }
+        // A handler that is set owns the delete route itself.
+        if (!handler && realUrl === '/api/files/delete' && options.method === 'POST') {
+            const { path } = JSON.parse(options.body ?? '{}');
+            const name = String(path ?? '').replace(/^user\/files\//, '');
+            if (!stubServerFiles.has(name)) return { ok: false, status: 404, text: async () => '', json: async () => ({}) };
+            stubServerFiles.delete(name);
+            return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+        }
         if (typeof realUrl === 'string' && realUrl.startsWith('/user/files/')) {
             const name = decodeURIComponent(realUrl.slice('/user/files/'.length));
             if (!stubServerFiles.has(name)) return { ok: false, status: 404, text: async () => '', json: async () => ({}) };
@@ -197,27 +213,38 @@ export function makeReferenceStore() {    const collections = new Map();
 //   POST /api/files/verify   — probe доступности (или бросает через hooks.verify)
 //   POST /api/files/upload   — запись файла (тело {name, data(base64)}), с
 //                              журналом uploads[] и флагом keepalive
+//   POST /api/files/list     — имена файлов по префиксу (тело {prefix}),
+//                              перехват hooks.list(prefix, serverFiles)
+//   POST /api/files/delete   — удаление (тело {path}), 404 для неизвестного,
+//                              журнал deletes[], перехват hooks.onDelete(name, serverFiles)
 //   GET  /user/files/<name>  — чтение (404 для неизвестных)
 // Всё остальное — hooks.fallback(url, options), по умолчанию 200 OK.
 //
-// makeUserFileServer({ verify, onUpload, onRead, fallback }) → {
+// makeUserFileServer({ verify, onUpload, onRead, list, onDelete, fallback }) → {
 //   fetch,          // ставится в globalThis.fetch вручную (не глобально!)
 //   serverFiles,    // Map<name, string> — «серверное» состояние
 //   uploads,        // журнал: { name, data, keepalive }
-//   reset(),        // очистить файлы и журнал
+//   deletes,        // журнал удалённых имён
+//   reset(),        // очистить файлы и журналы
 // }
+
+const prefixOf = options => JSON.parse(options.body ?? '{}').prefix ?? '';
+const nameOfDelete = options => String(JSON.parse(options.body ?? '{}').path ?? '').replace(/^user\/files\//, '');
 
 /**
  * @param {{
  *   verify?: () => object|never,
  *   onUpload?: (body: object, options: object, serverFiles: Map<string,string>) => object|void,
  *   onRead?: (name: string, serverFiles: Map<string,string>) => object|void,
+ *   list?: (prefix: string, serverFiles: Map<string,string>) => object|void,
+ *   onDelete?: (name: string, serverFiles: Map<string,string>) => object|void,
  *   fallback?: (url: string, options: object) => object|void,
  * }} [hooks]
  */
 export function makeUserFileServer(hooks = {}) {
     const serverFiles = new Map();
     const uploads = [];
+    const deletes = [];
     const fetch = async (url, options = {}) => {
         const u = String(url);
         if (u === '/api/files/verify') {
@@ -229,6 +256,35 @@ export function makeUserFileServer(hooks = {}) {
             uploads.push({ name: body.name, data: body.data, keepalive: options.keepalive === true });
             serverFiles.set(body.name, Buffer.from(body.data, 'base64').toString('utf8'));
             if (hooks.onUpload) return hooks.onUpload(body, options, serverFiles) ?? { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+            return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+        }
+        if (u === '/api/files/list' && options.method === 'POST') {
+            if (hooks.list) {
+                const hooked = hooks.list(prefixOf(options), serverFiles);
+                if (hooked) return hooked;
+            }
+            // The built-in listing runs before a fallback: a fallback that
+            // swallows the route (200 {} for unknown URLs) reads as malformed
+            // and blocks every write, which times the whole suite out.
+            const { prefix = '' } = JSON.parse(options.body ?? '{}');
+            const names = [...serverFiles.keys()].filter(name => name.startsWith(prefix)).sort();
+            return { ok: true, status: 200, json: async () => names, text: async () => JSON.stringify(names) };
+        }
+        if (u === '/api/files/delete' && options.method === 'POST') {
+            if (hooks.onDelete) {
+                const hooked = hooks.onDelete(nameOfDelete(options), serverFiles);
+                if (hooked) return hooked;
+            }
+            // A fallback that is set manages the files itself: an answer it
+            // leaves open is a plain OK, and the file stays where the test put it.
+            if (hooks.fallback) {
+                const hooked = hooks.fallback(u, options);
+                return hooked ?? { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+            }
+            const name = nameOfDelete(options);
+            if (!serverFiles.has(name)) return { ok: false, status: 404, text: async () => '', json: async () => ({}) };
+            serverFiles.delete(name);
+            deletes.push(name);
             return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
         }
         if (u.startsWith('/user/files/')) {
@@ -250,6 +306,7 @@ export function makeUserFileServer(hooks = {}) {
         fetch,
         serverFiles,
         uploads,
-        reset() { serverFiles.clear(); uploads.length = 0; },
+        deletes,
+        reset() { serverFiles.clear(); uploads.length = 0; deletes.length = 0; },
     };
 }

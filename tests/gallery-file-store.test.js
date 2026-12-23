@@ -1,9 +1,9 @@
 // @ts-check
 /**
- * Gallery cards on the sharded server files (`uris_gallery_manifest.json` +
- * `uris_gallery_shard_*.json`; `uris_gallery.json` is only the migration
- * source): migration out of extensionSettings, the one-time strip that actually
- * shrinks settings.json, and the write-on-change discipline of reconcile.
+ * Gallery cards on the sharded server files (`uris_gallery_shard_*.json`, found
+ * through the file listing): migration out of extensionSettings, the one-time
+ * strip that actually shrinks settings.json, and the write-on-change
+ * discipline of reconcile.
  */
 import assert from 'node:assert/strict';
 import { after, afterEach, beforeEach, describe, it } from 'node:test';
@@ -69,20 +69,20 @@ function settingsIndex() {
 }
 
 function fileCards() {
-    const manifestText = serverFiles.get(gallery.GALLERY_MANIFEST_NAME);
-    if (!manifestText) return null;
-    const cards = [];
-    for (const row of (JSON.parse(manifestText).shards || [])) {
-        const text = serverFiles.get(`${gallery.GALLERY_SHARD_PREFIX}${row.id}.json`);
-        if (text) cards.push(...JSON.parse(text).records);
+    // Shards are discovered directly from the server map — the manifest is
+    // gone (Block 2); tombstones are filtered, mirroring what readers see.
+    let cards = [];
+    for (const [name, text] of serverFiles) {
+        if (!name.startsWith(gallery.GALLERY_SHARD_PREFIX)) continue;
+        cards = cards.concat(JSON.parse(text).records);
     }
-    return cards;
+    return cards.filter(c => !c._del);
 }
 
-/** Everything the gallery store has on the server (manifest + shard bodies). */
+/** Everything the gallery store has on the server (shard bodies). */
 function galleryFileTexts() {
     return [...serverFiles.entries()]
-        .filter(([name]) => name === gallery.GALLERY_MANIFEST_NAME || name.startsWith(gallery.GALLERY_SHARD_PREFIX))
+        .filter(([name]) => name.startsWith(gallery.GALLERY_SHARD_PREFIX))
         .map(([, text]) => text);
 }
 

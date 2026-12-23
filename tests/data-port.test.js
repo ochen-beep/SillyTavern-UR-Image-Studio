@@ -635,16 +635,25 @@ test('merge mode unions refs/folders/templates/presets/connections by id instead
     }, { mode: 'merge' });
 
     const ic = settingsContainer[MODULE_NAME].imageConnections;
-    assert.deepEqual(ic.refs.map(r => r.id).sort(), ['ref-existing', 'ref-new']);
-    assert.equal(ic.refs.find(r => r.id === 'ref-existing').name, 'Override', 'incoming overrides same id');
-    assert.deepEqual(ic.folders.map(f => f.id).sort(), ['folder-existing', 'folder-new']);
-    assert.deepEqual(ic.presets.map(p => p.id).sort(), ['preset-existing', 'preset-new']);
     assert.deepEqual(ic.connections.map(c => c.id).sort(), ['conn-existing', 'conn-new']);
     assert.deepEqual(ic.catalogs, { keep: true }, 'non-collection fields preserved');
-    // Templates live in the file store; the merged blob copy is dropped.
-    assert.equal(Object.hasOwn(ic, 'templates'), false, 'blob templates copy dropped');
+    // Refs, folders, templates and presets live in the file stores: the merged
+    // settings copies are dropped — nothing reads them, they only bloat
+    // settings.json (seen live 2026-12-23: +118 KB of refs after one import).
+    for (const section of ['refs', 'folders', 'templates', 'presets']) {
+        assert.equal(Object.hasOwn(ic, section), false, `blob ${section} copy dropped`);
+    }
     await flushTemplateWrites();
     assert.deepEqual((await listTemplateRecords()).map(t => t.id).sort(), ['tpl-existing', 'tpl-new']);
+    const { listRefs, listFolders, flushRefsWrites } = await import('../src/refs-library.js');
+    const { getParamPresetsForExport, flushParamPresetWrites } = await import('../src/param-presets.js');
+    await flushRefsWrites();
+    await flushParamPresetWrites();
+    const refs = await listRefs();
+    assert.deepEqual(refs.map(r => r.id).sort(), ['ref-existing', 'ref-new'], 'the file store holds the union');
+    assert.equal(refs.find(r => r.id === 'ref-existing').name, 'Override', 'incoming overrides same id');
+    assert.deepEqual((await listFolders()).map(f => f.id).sort(), ['folder-existing', 'folder-new']);
+    assert.deepEqual((await getParamPresetsForExport()).map(p => p.id).sort(), ['preset-existing', 'preset-new']);
 });
 
 test('replace removes the current chat binding when the backup has no binding', async () => {
@@ -831,4 +840,36 @@ test('v10: экспорт несёт карточки галереи; merge до
         gallery.resetGalleryStoreForTests();
         serverFiles.clear();
     }
+});
+
+test('startup purge: dead settings copies of refs, folders and presets are dropped once their stores hold the same ids', async () => {
+    const { replaceRefsRecords } = await import('../src/refs-library.js');
+    const { replaceParamPresetRecords } = await import('../src/param-presets.js');
+    const { dropDeadSettingsCopies } = await import('../src/data-port.js');
+    await replaceRefsRecords({ refs: [{ id: 'r1', name: 'A' }, { id: 'r2', name: 'B' }], folders: [{ id: 'f1', name: 'F' }] });
+    await replaceParamPresetRecords([{ id: 'p1', name: 'P' }]);
+    extensionSettings.imageConnections = {
+        refs: [{ id: 'r1', name: 'A' }, { id: 'r2', name: 'B' }],
+        folders: [{ id: 'f1', name: 'F' }, { id: 'f-only-in-settings', name: 'stale' }],
+        presets: [{ id: 'p1', name: 'P' }],
+        connections: [{ id: 'c1' }],
+    };
+    let saves = 0;
+    const original = globalThis.SillyTavern;
+    globalThis.SillyTavern = {
+        ...original,
+        getContext: () => ({ ...original.getContext(), saveSettingsDebounced: () => { saves += 1; } }),
+    };
+    try {
+        const dropped = await dropDeadSettingsCopies();
+        assert.deepEqual(dropped.sort(), ['folders', 'presets', 'refs']);
+        const ic = extensionSettings.imageConnections;
+        assert.equal(Object.hasOwn(ic, 'refs'), false, 'refs copy dropped');
+        assert.equal(Object.hasOwn(ic, 'presets'), false, 'presets copy dropped');
+        assert.equal(Object.hasOwn(ic, 'folders'), false, 'folders copy dropped: the file store is the only home');
+        assert.deepEqual(ic.connections, [{ id: 'c1' }], 'unrelated settings untouched');
+        assert.equal(saves, 1);
+        assert.deepEqual(await dropDeadSettingsCopies(), [], 'second call: nothing left to drop');
+        assert.equal(saves, 1, 'and no second save');
+    } finally { globalThis.SillyTavern = original; }
 });

@@ -1,6 +1,6 @@
 // @ts-check
 /** Native SillyTavern image-gallery storage for generated results. */
-import { fetchWithTimeout } from './core.js';
+import { listNativeImageFiles, uploadNativeImage } from './store/transport.js';
 import { downloadResult } from './image-transport.js';
 import {
     NATIVE_IMAGE_FOLDER as NATIVE_GALLERY_FOLDER,
@@ -28,10 +28,6 @@ const THUMBNAIL_WEBP_QUALITY = 0.78;
 
 function getCtx() {
     return globalThis.SillyTavern?.getContext?.() ?? {};
-}
-
-function headers() {
-    return { ...(getCtx().getRequestHeaders?.() ?? {}), 'Content-Type': 'application/json' };
 }
 
 /**
@@ -78,13 +74,10 @@ export async function uploadGeneratedImage(dataUrl, { filename, ch_name, signal,
 async function uploadPayload({ image, format }, { filename, ch_name, signal, timeoutMs, diagnostic } = {}) {
     let response;
     try {
-        response = await fetchWithTimeout('/api/images/upload', {
-            method: 'POST',
-            headers: headers(),
-            body: JSON.stringify({ image, format, ch_name: ch_name ?? NATIVE_GALLERY_FOLDER, filename: sanitizeUploadFilename(filename) }),
-            ...(signal === undefined ? {} : { signal }),
-            ...(diagnostic ? { __urisDiagnostic: { ...diagnostic, role: 'native-upload' } } : {}),
-        }, timeoutMs);
+        response = await uploadNativeImage(
+            { image, format, ch_name: ch_name ?? NATIVE_GALLERY_FOLDER, filename: sanitizeUploadFilename(filename) },
+            { signal, timeoutMs, diagnostic },
+        );
     } catch (cause) {
         if (cause?.name === 'AbortError') throw cause;
         throw new Error(`SillyTavern image upload failed: ${cause?.message || cause}`);
@@ -102,13 +95,12 @@ export async function listNativeImages({ signal, folder } = {}) {
     const targetFolder = folder ?? NATIVE_GALLERY_FOLDER;
     let response;
     try {
-        response = await fetch('/api/images/list', {
-            method: 'POST', headers: headers(),
-            // Server default is mtime ASC (oldest first) and the gallery grid
-            // renders the listing order as-is — ask for newest first explicitly.
-            body: JSON.stringify({ folder: targetFolder, sortField: 'date', sortOrder: 'desc' }),
-            ...(signal === undefined ? {} : { signal }),
-        });
+        // Server default is mtime ASC (oldest first) and the gallery grid
+        // renders the listing order as-is — ask for newest first explicitly.
+        response = await listNativeImageFiles(
+            { folder: targetFolder, sortField: 'date', sortOrder: 'desc' },
+            { signal },
+        );
     } catch (cause) {
         throw new Error(`SillyTavern image list failed: ${cause?.message || cause}`);
     }

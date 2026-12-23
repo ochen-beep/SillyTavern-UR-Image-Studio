@@ -60,32 +60,15 @@
 
 import { getCtx, log, warn, unrefTimer } from './core.js';
 import { recordDiagnosticEvent } from './diagnostic-events.js';
-import { protectUserFile } from './user-files-storage.js';
+import { mergeServerValue } from './store/merge.js';
+import { KEEPALIVE_BODY_LIMIT, probeUserFiles, readFile as transportReadFile, textToBase64, uploadFile as transportUploadFile } from './store/transport.js';
+export { mergeServerValue };
 
-/** Below this body size a keepalive unload flush is attempted (fetch keepalive cap ≈64KB). */
-export const KEEPALIVE_BODY_LIMIT = 60 * 1024;
 /** How often an unanswered user-files probe is retried inside `ready()`. */
 const PROBE_RETRY_MS = 10 * 1000;
 const FAILURE_TOAST_INTERVAL = 5000;
-const VERIFY_URL = '/api/files/verify';
-const UPLOAD_URL = '/api/files/upload';
 
 const STORES = new Map();   // label → store, for the diagnostics panel
-
-export function stHeaders() {
-    const h = getCtx()?.getRequestHeaders?.();
-    return { ...(h && typeof h === 'object' ? h : {}), 'Content-Type': 'application/json' };
-}
-
-/** UTF-8-safe base64 (stored values are user text, not Latin1). */
-export function textToBase64(text) {
-    const bytes = new TextEncoder().encode(String(text));
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    }
-    return btoa(binary);
-}
 
 function clone(value) {
     return structuredClone(value);
@@ -97,144 +80,6 @@ function defaultCountEntries(value) {
     return null;
 }
 
-function isPlainObject(value) {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-/** Records with ids merge by id; arrays without ids and scalars are opaque. */
-function asRecordArray(value) {
-    return Array.isArray(value) && value.every(item => isPlainObject(item) && item.id != null) ? value : null;
-}
-
-function recordStamp(record) {
-    return Number.isFinite(record?.updatedAt) ? record.updatedAt : 0;
-}
-
-function sameRecord(a, b) {
-    if (a === b) return true;
-    try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; }
-}
-
-/**
- * Three-way merge of one record array: `baseArr` (state this session last
- * synced) against `serverArr` and the local mirror. Additions on either side
- * survive; a record only one side changed keeps that change; same-id conflicts
- * resolve by newest `updatedAt` (tie → local); a record absent on one side is a
- * deletion by that side and wins — unless the other side edited it since the
- * base, in which case the edit is preserved over the deletion.
- *
- * Stale whole-document copies (Syncthing conflict propagation roll the ENTIRE
- * file back) are detected as content regressions on shared records: a remote
- * record whose content differs from base and whose `updatedAt` predates the
- * base copy. That is a rollback, not an edit — the remote version keeps local —
- * and while rolling back, remote deletions are ignored too, so the rollback
- * cannot mass-delete records the other writer still has.
- * Returns null when nothing differs from local.
- */
-function mergeRecordArray(baseArr, serverArr, localArr) {
-    const toMap = arr => new Map((arr || []).map(r => [String(r.id), r]));
-    const base = toMap(baseArr), server = toMap(serverArr), local = toMap(localArr);
-    const regressed = id => {
-        const was = base.get(id), remote = server.get(id);
-        if (!was || !remote || sameRecord(was, remote)) return false;
-        return recordStamp(remote) < recordStamp(was);
-    };
-    let rollback = false;
-    for (const id of server.keys()) {
-        if (base.has(id) && local.has(id) && regressed(id)) { rollback = true; break; }
-    }
-    const out = [];
-    let changed = false;
-    for (const record of localArr) {
-        const id = String(record.id);
-        const remote = server.get(id);
-        if (!remote) {
-            const known = base.has(id);
-            if (known) {
-                const was = base.get(id);
-                if (!sameRecord(was, record)) { out.push(record); changed = true; }
-                // untouched locally: deleted remotely — honored unless the whole
-                // remote document is a stale rollback. KNOWN LIMITATION
-                // (observed live 2026-10-03, two gallery tabs): the record is
-                // dropped from `out`, but `changed` stays false, so a merge
-                // whose ONLY effect is accepting remote deletions reports
-                // "nothing to change" and the caller re-sends the unmerged
-                // mirror — the deleted records come back. Making this
-                // `changed = true` is NOT a safe fix: the merge read can be
-                // older than syncBase (the session's own previous upload may
-                // not have landed yet), and then an in-flight local addition
-                // looks exactly like a remote deletion and gets destroyed.
-                // Honest resolution needs tombstones or server-side
-                // conditional writes (If-Match); until then, deletions by
-                // another session can be resurrected by this session's next
-                // full-document write.
-                else if (rollback) { out.push(record); }
-                continue;
-            }
-            out.push(record);   // added locally
-            continue;
-        }
-        const was = base.get(id);
-        const localChanged = was ? !sameRecord(was, record) : true;
-        const remoteChanged = was ? !sameRecord(was, remote) : true;
-        if (!was) { out.push(record); if (remote !== record) changed = true; continue; }
-        if (localChanged && remoteChanged) {
-            const win = recordStamp(remote) > recordStamp(record) ? remote : record;
-            if (win !== record) changed = true;
-            out.push(win);
-        } else if (remoteChanged && !localChanged) {
-            // Rollback guard: a sync conflict can propagate an OLD version of the
-            // whole document. If the remote copy is stamped older than ours, it
-            // is a stale rollback, not an edit — keep local. (Untouched local
-            // records carry the stamp of the write that produced them, so a
-            // genuine concurrent edit always has a newer or equal stamp.)
-            const remoteStamp = recordStamp(remote), localStamp = recordStamp(record);
-            if (localStamp > 0 && remoteStamp < localStamp) {
-                out.push(record);
-            } else {
-                out.push(remote); changed = true;   // untouched here, updated there
-            }
-        } else {
-            out.push(record);
-        }
-    }
-    for (const [id, remote] of server) {
-        if (local.has(id)) continue;
-        if (base.has(id)) {
-            const was = base.get(id);
-            if (!sameRecord(was, remote)) { out.push(remote); changed = true; }  // edited remotely despite local deletion
-            else if (rollback) { /* stale copy never had it — resurrection beats mass loss */ }
-            // else: deleted locally → honored
-            continue;
-        }
-        out.push(remote); changed = true;       // added remotely
-    }
-    return changed ? out : null;
-}
-
-/** Merge a whole document value; see `mergeRecordArray`. Null = nothing to change. */
-export function mergeServerValue(baseValue, serverValue, localValue) {
-    const rl = asRecordArray(localValue), rs = asRecordArray(serverValue);
-    if (rl && rs) return mergeRecordArray(asRecordArray(baseValue) || [], rs, rl);
-    if (isPlainObject(serverValue) && isPlainObject(localValue)) {
-        const out = {};
-        let changed = false;
-        for (const key of new Set([...Object.keys(localValue), ...Object.keys(serverValue)])) {
-            const local = localValue[key], server = serverValue[key];
-            const base = baseValue?.[key];
-            const la = asRecordArray(local), sa = asRecordArray(server);
-            if (la && (sa || server === undefined)) {
-                const merged = mergeRecordArray(asRecordArray(base) || [], sa || [], la);
-                out[key] = merged ?? local;
-                if (merged) changed = true;
-            } else if (local !== undefined) {
-                out[key] = local;   // scalars and mismatched shapes: local wins
-            } else { out[key] = server; changed = true; }
-        }
-        return changed ? out : null;
-    }
-    return null;
-}
 
 /**
  * @typedef {object} FileStoreConfig
@@ -338,23 +183,11 @@ export function createFileStore(config) {
     // ── HTTP ──
 
     async function readFile() {
-        const res = await fetch(`/user/files/${encodeURIComponent(name)}`, { method: 'GET', cache: 'no-store' });
-        if (res.status === 404) return null;
-        if (!res.ok) throw new Error(`read failed: ${res.status}`);
-        const text = await res.text();
-        return text || null;
+        return transportReadFile(name);
     }
 
     async function uploadFile(payload) {
-        const res = await fetch(UPLOAD_URL, {
-            method: 'POST',
-            headers: stHeaders(),
-            body: JSON.stringify(payload),
-        });
-        if (!res.ok) throw new Error(`upload failed: ${res.status} ${await res.text().catch(() => '')}`);
-        // Data Maid shield: a file ST's Clean-Up can see must be a registered
-        // URIS-owned file, or the report offers it for deletion.
-        protectUserFile(`user/files/${payload.name}`);
+        await transportUploadFile(payload.name, payload.data);
     }
 
     /**
@@ -413,7 +246,7 @@ export function createFileStore(config) {
 
         let probe;
         try {
-            probe = await fetch(VERIFY_URL, { method: 'POST', headers: stHeaders(), body: JSON.stringify({ urls: [] }) });
+            probe = await probeUserFiles();
         } catch (cause) {
             // The surface is unreachable right now. Returning null sends the
             // caller back into the ready() retry loop: with no settings
@@ -815,12 +648,7 @@ export function createFileStore(config) {
             // pagehide, and a second caller must not re-send the same payload.
             pendingPayload = null;
             unloadFlushedPayload = payload;
-            void fetch(UPLOAD_URL, {
-                method: 'POST',
-                headers: stHeaders(),
-                body: JSON.stringify({ name: payload.name, data: payload.data }),
-                keepalive: true,
-            });
+            void transportUploadFile(payload.name, payload.data, { keepalive: true });
             emit('store-unload-flush', { store: label, result: 'sent', bytes: payload.data.length });
         } catch { /* nothing else can be done during teardown */ }
     }

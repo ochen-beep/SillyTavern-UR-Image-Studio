@@ -685,8 +685,17 @@ export async function importUrisData(data, options = {}) {
             // store. Reading the (stripped, post-migration) settings copy for a
             // section the backup never had would replace live data with empty
             // arrays — "absent" must not mean "wipe".
-            if (sharedCarries('refs') || sharedCarries('folders')) await replaceRefsRecords(restoredPool);
-            if (sharedCarries('presets')) await replaceParamPresetRecords(restoredPresets);
+            // Refs, folders and presets get the same rule as templates: once
+            // the file store holds them, the settings copy is dead weight.
+            if (sharedCarries('refs') || sharedCarries('folders')) {
+                if (await replaceRefsRecords(restoredPool) && restoredShared) {
+                    delete restoredShared.refs;
+                    delete restoredShared.folders;
+                }
+            }
+            if (sharedCarries('presets') && await replaceParamPresetRecords(restoredPresets) && restoredShared) {
+                delete restoredShared.presets;
+            }
             // Карточки в blob не попадают (нет legacy-совместимости) — прямо в стор.
             if (sharedCarries('galleryCards')) await importGalleryCards(cloneExact(incomingCards), mode);
         } catch (cause) {
@@ -734,6 +743,32 @@ export async function importUrisData(data, options = {}) {
     }
 }
 
+/**
+ * One-shot at startup: refs, folders and presets live in the file stores; a
+ * settings copy of them — left by an older import, or written back by a stale
+ * tab that still had it in memory — is dead weight nobody reads (an import
+ * only keeps a copy while its store is not in file mode, and this asks
+ * exactly that: the store answers only when it is authoritative).
+ * @returns {Promise<string[]>} the sections dropped
+ */
+export async function dropDeadSettingsCopies() {
+    const ctx = getCtx();
+    const shared = ctx?.extensionSettings?.[MODULE_NAME]?.[IMAGE_CONNECTION_SETTINGS_KEY];
+    if (!shared || typeof shared !== 'object') return [];
+    const pool = await getRefsForExport();
+    const presets = await getParamPresetsForExport();
+    const dropped = [];
+    const check = (section, stored) => {
+        if (stored === null || stored === undefined || !Object.hasOwn(shared, section)) return;
+        delete shared[section];
+        dropped.push(section);
+    };
+    check('refs', pool?.refs);
+    check('folders', pool?.folders);
+    check('presets', presets);
+    if (dropped.length) { try { ctx.saveSettingsDebounced?.(); } catch { /* non-critical */ } }
+    return dropped;
+}
 /**
  * Build a backup summary for the UI.
  * Current backups carry the collections in `shared`; pre-v8 backups kept them

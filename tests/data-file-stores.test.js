@@ -24,7 +24,13 @@ const fileServer = makeUserFileServer({
         if (failUploads) return { ok: false, status: 500, text: async () => 'boom' };
         return undefined;
     },
-    fallback() {
+    fallback: (url, options) => {
+        // DELETE 必须真实生效（空 shard-GC 依赖它）；其余未知路由按原样兜底。
+        if (url === '/api/files/delete' && options.method === 'POST') {
+            const body = JSON.parse(options.body);
+            serverFiles.delete(String(body.path ?? '').replace(/^user\/files\//, ''));
+            return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+        }
         return { ok: true, status: 200, json: async () => [], text: async () => '' };
     },
 });
@@ -69,16 +75,16 @@ function storedDoc(name) {
     return text ? JSON.parse(text) : null;
 }
 
-/** The stored refs records across the sharded files (manifest → shards). */
+/** The stored refs records across the shard files (shards scanned directly;
+ *  the manifest is gone — Block 2, tombstones filtered like a fresh reader). */
 function storedRefs() {
-    const manifest = storedDoc(refs.REFS_MANIFEST_NAME);
-    if (!manifest) return null;
-    const records = [];
-    for (const row of (manifest.shards || [])) {
-        const shard = storedDoc(`${refs.REFS_SHARD_PREFIX}${row.id}.json`);
-        if (shard) records.push(...shard.records);
+    let records = null;
+    for (const [name, text] of serverFiles) {
+        if (!name.startsWith(refs.REFS_SHARD_PREFIX)) continue;
+        if (records === null) records = [];
+        records.push(...JSON.parse(text).records);
     }
-    return records;
+    return records === null ? null : records.filter(r => !r._del);
 }
 
 beforeEach(async () => {
@@ -293,7 +299,9 @@ describe('backup round-trip with file-backed data', () => {
         await backup.importUrisData(exported, { mode: 'replace' });
         await refs.flushRefsWrites();
 
-        assert.deepEqual(storedRefs(), [], 'the backup says the pool is empty');
+        // The wipe now also deletes the empty shard file (Block 2 tombstone
+        // GC), so an absent pool shows up as null (no files) here.
+        assert.deepEqual(storedRefs() ?? [], [], 'the backup says the pool is empty');
     });
 });
 

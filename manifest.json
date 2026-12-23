@@ -6,6 +6,7 @@
     "css": "style.css",
     "author": "beep",
     "version": "0.10.0",
+    "minimum_client_version": "1.20.0",
     "homePage": "https://github.com/ochen-beep/SillyTavern-UR-Image-Studio",
     "auto_update": false,
     "hooks": {

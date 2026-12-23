@@ -129,13 +129,13 @@ describe('template file store', () => {
         await store.flushTemplateWrites();
         assert.deepEqual(fileTemplates(), []);
 
-        // File-mode writes never land template data in the settings blob; the
-        // only settings writes are the Data Maid shield registry entries.
+        // File-mode writes never land template data in the settings blob, and
+        // nothing registers the file by hand anymore — the Data Maid shield
+        // is rebuilt from the listing + live records (src/store/shield.js).
         assert.equal(extensionSettings.ur_image_studio?.imageConnections?.templates, undefined);
-        assert.ok(
-            (extensionSettings.character_attachments?.['URIS Storage'] || [])
-                .some(e => e.url === `user/files/${store.TEMPLATE_FILE_NAME}`),
-            'template file must be registered in the Data Maid shield',
+        assert.equal(
+            extensionSettings.character_attachments?.['URIS Storage'], undefined,
+            'shield entries are derived by rebuildShield, not written per upload',
         );
     });
 

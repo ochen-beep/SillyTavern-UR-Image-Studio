@@ -74,19 +74,19 @@ test('migrateStoredBinaries: перевешивает референсы и пр
     }
 });
 
-test('свип находит сирот в user/files через реестр, живые и чужие файлы не трогает', async () => {
+test('свип находит сирот в user/files через перечень, живые файлы не трогает', async () => {
     const orphans = await findOrphanRefFiles({
         listFolder: async () => [],
+        listFiles: async () => [
+            'uris_ref_live_1.png',
+            'uris_thumb_live_1.webp',
+            'uris_ref_dead_2.png',
+            'uris_thumb_dead_2.webp',
+            'uris_refs.json',            // store-файл — не в скоупе свипа бинарников
+            'notes.txt',                 // чужое имя в перечне не появляется (префикс uris_)
+        ],
         refs: async () => [{ imagePath: 'user/files/uris_ref_live_1.png', thumbPath: 'user/files/uris_thumb_live_1.webp' }],
         cards: async () => [],
-        protectedFiles: () => [
-            { url: 'user/files/uris_ref_live_1.png' },
-            { url: 'user/files/uris_thumb_live_1.webp' },
-            { url: 'user/files/uris_ref_dead_2.png' },
-            { url: 'user/files/uris_thumb_dead_2.webp' },
-            { url: 'user/files/uris_refs.json' },        // метадата — не в скоупе свипа бинарников
-            { url: 'user/files/notes.txt' },             // чужое
-        ],
     });
     assert.deepEqual(orphans, ['user/files/uris_ref_dead_2.png', 'user/files/uris_thumb_dead_2.webp']);
 });

@@ -1,14 +1,23 @@
 // @ts-check
 /**
  * Sharded sibling of `file-store`: the same public contract (ready / mode /
- * snapshot / mutate / replace / persist / flush / flushOnUnload / footprint),
- * but the record collection lives in fixed-size shard files behind a tiny
- * manifest, so a mutation uploads only the shards its records actually touched
- * — a cost bounded by SHARD_TARGET records no matter how large the collection
- * grows. Files (`data/<user>/user/files/<name>`):
+ * snapshot / mutate / replace / persist / flush / flushOnUnload / footprint /
+ * diagnostics / reset), but the record collection lives in fixed-size shard
+ * files discovered through the user-files directory listing, so a mutation
+ * uploads only the shards its records actually touched — a cost bounded by
+ * SHARD_TARGET records no matter how large the collection grows. Files
+ * (`data/<user>/user/files/<name>`):
  *
- *   <manifestName>            { v, kind:'manifest', store, shards: [{id,count,min,max}] }
  *   <shardPrefix>sNNNN.json   { v, kind:'shard', store, id, records: [...] }
+ *
+ * Shard discovery is `POST /api/files/list` (SillyTavern ≥ 1.20): the old
+ * manifest is gone — the listing is the shared view of which shard files
+ * exist. Before every write settle the store lists again and ADOPTS shards
+ * another writer added in the meantime, so a foreign shard is never
+ * clobbered. A route that is missing (old tavern) or answers something that
+ * is not a list puts the store readonly for the session ('no-file-list');
+ * the config field `manifestName` stays accepted but is never written or
+ * read as a file.
  *
  * Shard rows are ordered by id ASC = logical collection order (oldest first).
  * A gallery shard (`append: 'front'`, mirror is newest-first) stores its
@@ -18,36 +27,42 @@
  * range (via merge from another device) are placed by `placeStamp` into the
  * shard holding their stamp, overflowing it rather than splitting.
  *
+ * Deletions are TOMBSTONES: removing a record from the mirror replaces it in
+ * its shard with `{ id, _del }` instead of splicing it out, so the deletion
+ * is an explicit server-side change other tabs' merges honor (the shared
+ * `mergeServerValue` already stamps `_del` records). Tombstones never appear
+ * `mergeServerValue` already stamps `_del` records). Tombstones never appear
+ * in `recordList()` / `snapshot()`, and they are never removed from the shard
+ * files: a tab that loaded before the deletion must still meet it on its next
+ * write, however long that tab stays open (about 40 bytes per deletion).
+ *
  * The mirror handed to mutators is byte-compatible with `createFileStore`:
  * the full logical value. Writes diff the mirror against per-shard state by
  * record id and mark dirty shards; the serialized write loop re-reads each
  * dirty shard, three-way merges it (the shared `mergeServerValue`), and
  * uploads it — the same concurrent-writer safety as `mergeWithServer`, at
- * shard size. Manifest rows are derived data, merged with
- * the server copy the same way; a foreign shard unknown to this session is
- * adopted, never clobbered.
+ * shard size.
  *
  * Modes follow file-store: 'unknown' → 'file' | 'readonly'. Extra refusal
- * reason: 'shard-unreadable' — the manifest names a shard the server cannot
- * deliver (404/corrupt/newer ONLY; a thrown read is transient and retries via
+ * reasons: 'shard-unreadable' — the listing named a shard the server cannot
+ * deliver (corrupt/newer; a thrown read is transient and retries via
  * ready()): the merge base is incomplete, so writes are refused for the
- * session instead of silently clobbering the missing part.
- * A corrupt manifest does not refuse: the shard sequence is gapless by
- * construction, so the manifest is rebuilt by probing shard GETs until the
- * first 404 and re-written (a store with no readable shards starts empty).
+ * session instead of silently clobbering the missing part. 'no-file-list' —
+ * the directory listing is unusable: collections are read-only, the message
+ * asks for SillyTavern 1.20 or newer.
  */
 
 import { log, warn, unrefTimer } from './core.js';
 import { recordDiagnosticEvent } from './diagnostic-events.js';
-import { protectUserFile, unprotectUserFile } from './user-files-storage.js';
 import {
-    KEEPALIVE_BODY_LIMIT, textToBase64, stHeaders, mergeServerValue,
-    parseVersionedDoc, registerFileStoreForDiagnostics, createFileStore,
+    mergeServerValue, parseVersionedDoc, registerFileStoreForDiagnostics, createFileStore,
 } from './file-store.js';
+import {
+    KEEPALIVE_BODY_LIMIT, textToBase64, listFiles, readFile, uploadFile, deleteFile, probeUserFiles,
+} from './store/transport.js';
 
-const UPLOAD_URL = '/api/files/upload';
-const FAILURE_TOAST_INTERVAL = 5000;
 const PROBE_RETRY_MS = 10 * 1000;
+const FAILURE_TOAST_INTERVAL = 5000;
 
 function clone(value) {
     return structuredClone(value);
@@ -59,34 +74,30 @@ function sameRecord(a, b) {
     try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; }
 }
 
+/** True when a record is a deletion tombstone rather than live data. */
+function isTombstone(record) {
+    return !!record && typeof record._del === 'number';
+}
+
+/** Edit time of a record; a tombstone is stamped by the time of its deletion. */
+function recordStamp(record) {
+    if (Number.isFinite(record?.updatedAt)) return record.updatedAt;
+    return Number.isFinite(record?._del) ? record._del : 0;
+}
+
 function defaultCountEntries(value) {
     if (Array.isArray(value)) return value.length;
     if (value && typeof value === 'object') return Object.keys(value).length;
     return null;
 }
 
-// ── HTTP ──
-
-async function readFile(name) {
-    const res = await fetch(`/user/files/${encodeURIComponent(name)}`, { method: 'GET', cache: 'no-store' });
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`read failed: ${res.status}`);
-    const text = await res.text();
-    return text || null;
-}
+// ── Server surface ── (transport.js owns the HTTP; the Data Maid shield is
+// rebuilt from the listing and the live records — see store/shield.js)
 
 /** Full-file atomic upload of one document; returns its JSON length in bytes. */
 async function uploadDoc(name, doc) {
     const json = JSON.stringify(doc);
-    const res = await fetch(UPLOAD_URL, {
-        method: 'POST',
-        headers: stHeaders(),
-        body: JSON.stringify({ name, data: textToBase64(json) }),
-    });
-    if (!res.ok) throw new Error(`upload failed: ${res.status} ${await res.text().catch(() => '')}`);
-    // Data Maid shield (see user-files-storage.js): shards and manifests are
-    // URIS-owned files; unregistering happens on deleteDocFile.
-    protectUserFile(`user/files/${name}`);
+    await uploadFile(name, textToBase64(json));
     return json.length;
 }
 
@@ -96,27 +107,14 @@ async function uploadDoc(name, doc) {
  * 404 считается успехом: файл уже исчез.
  */
 async function deleteDocFile(name) {
-    const res = await fetch('/api/files/delete', {
-        method: 'POST',
-        headers: stHeaders(),
-        body: JSON.stringify({ path: `user/files/${name}` }),
-    });
-    if (res.ok || res.status === 404) {
-        // Deleted on purpose (empty-shard GC): lift the Data Maid registration.
-        unprotectUserFile(`user/files/${name}`);
-        return;
-    }
-    throw new Error(`delete failed: ${res.status} ${await res.text().catch(() => '')}`);
+    const ok = await deleteFile(name);
+    if (!ok) throw new Error('delete failed');
 }
 
 // ── Document shapes ──
 
 function shardDoc(storeName, version, id, records) {
     return { v: version, kind: 'shard', store: storeName, id, records };
-}
-
-function manifestDoc(storeName, version, shards) {
-    return { v: version, kind: 'manifest', store: storeName, shards };
 }
 
 function tombstoneDoc(storeName, version) {
@@ -128,22 +126,16 @@ function parseShard(text, version) {
     if (parsed.reason === 'corrupt') return parsed;
     const doc = parsed.value;
     if (!doc || doc.kind !== 'shard' || !Array.isArray(doc.records)) return { reason: 'corrupt' };
-    return { reason: parsed.reason, value: doc.records };
-}
-
-function parseManifest(text, version) {
-    const parsed = parseVersionedDoc(text, { version });
-    if (parsed.reason === 'corrupt') return parsed;
-    const doc = parsed.value;
-    if (!doc || doc.kind !== 'manifest' || !Array.isArray(doc.shards)) return { reason: 'corrupt' };
-    return { reason: parsed.reason, value: doc };
+    // Rows without an id cannot take part in placement or merge — junk from a
+    // damaged write is skipped at the door.
+    return { reason: parsed.reason, value: doc.records.filter(r => r && r.id != null) };
 }
 
 /** Monolith parse for migration: `kind:'migrated'` means "already moved". */
 function parseMonolith(text, version, key) {
     const parsed = parseVersionedDoc(text, { version });
     if (parsed.reason === 'corrupt') return parsed;
-    // A tombstone — even a newer-versioned one — means "nothing to migrate": the shards/manifest of that newer build refuse at their own parse.
+    // A tombstone — even a newer-versioned one — means "nothing to migrate": the shards of that newer build refuse at their own parse.
     if (parsed.value?.kind === 'migrated') return { reason: 'migrated' };
     const records = parsed.value?.[key];
     // The value differs by store: the gallery rides `key` as a bare array, refs
@@ -159,7 +151,7 @@ function parseMonolith(text, version, key) {
 export function createShardedFileStore(config) {
     const {
         label,
-        manifestName,
+        manifestName,                 // accepted for older callers; no file anymore
         shardPrefix,
         version = 1,
         monolithName = null,
@@ -173,25 +165,16 @@ export function createShardedFileStore(config) {
         countEntries = defaultCountEntries,
         mergeWithServer = true,
         keepaliveLimit = KEEPALIVE_BODY_LIMIT,
+        now = Date.now,               // injectable clock (tombstone stamps)
         onWriteFailure = null,
         meta = null,
     } = config;
 
     const shardFileName = id => `${shardPrefix}${id}.json`;
 
-    /**
-     * Data Maid shield on the read path: register the manifest and every live
-     * shard, not just files this session wrote — a fresh browser profile starts
-     * with an empty registry while the files already exist on the server.
-     */
-    function registerLiveFiles() {
-        protectUserFile(`user/files/${manifestName}`);
-        for (const row of shards) protectUserFile(`user/files/${shardFileName(row.id)}`);
-    }
-
-    // Small satellite arrays (refs folders) that must not ride the manifest:
-    // the manifest has to be rebuildable from a shard scan alone, so anything
-    // not derivable from the shards lives in its own plain file-store.
+    // Small satellite arrays (refs folders) that must not ride the shard
+    // files: the listing is derived from shard names alone, so anything not
+    // derivable from the shards lives in its own plain file-store.
     const metaStore = meta ? createFileStore({
         label: `${label}-meta`,
         name: meta.name,
@@ -205,28 +188,20 @@ export function createShardedFileStore(config) {
     let mode = 'unknown';
     let readyPromise = null;
     let mirror = null;             // logical value; same shape as a file-store mirror
-    let shards = [];               // manifest rows [{id, count, min, max}], id ASC
+    let shards = [];               // known shard rows [{id, count, min, max}], id ASC
     let shardState = new Map();    // id → { records: [...], base: [...] | null }
-    let recordShard = new Map();   // record id → shard id (placement, frozen)
+    let recordShard = new Map();   // LIVE record id → shard id (placement, frozen; tombstones are not registered)
     let dirtyShards = new Set();
-    let emptyShards = new Set();   // shards to overwrite as `records: []` and drop
-    let manifestDirty = false;
-    // Our manifest rows as of the last landed manifest write (or the load) —
-    // the three-way merge base for `writeManifest`, the rows' analogue of
-    // `state.base`. `shards` itself is already post-mutation by the time the
-    // write loop runs, so it cannot serve as the base: every server row would
-    // look like a remote edit and each write would revert to it.
-    let manifestBaseRows = [];
     let suppressMergeOnce = false; // migration / replace clobber the server, no merge
+    let shardsLoadedFromServer = false;   // shards came from a listing load this session (migration 'done' check)
     let writeJob = null;
     let lastWriteOk = true;
     let lastFailureToastAt = 0;
     let totalBytes = null;
     let lastError = null;
     // Session-level persist refusal — WHY the mode is readonly
-    // ('no-user-files' | 'newer-version' | 'shard-unreadable' — a corrupt
-    // manifest no longer blocks: it is rebuilt from a shard scan).
-    // schedulePersist reports this cause instead of guessing.
+    // ('no-user-files' | 'newer-version' | 'shard-unreadable' |
+    // 'no-file-list'). schedulePersist reports this cause instead of guessing.
     let writeBlockedReason = null;
     const refusedNotified = new Set();
 
@@ -246,9 +221,9 @@ export function createShardedFileStore(config) {
     function notifyFailure(cause) {
         // One window throttles warn AND toast: every failed write already
         // lands in the diagnostic journal, the log ring must not flood either.
-        const now = Date.now();
-        if (now - lastFailureToastAt < FAILURE_TOAST_INTERVAL) return;
-        lastFailureToastAt = now;
+        const nowMs = Date.now();
+        if (nowMs - lastFailureToastAt < FAILURE_TOAST_INTERVAL) return;
+        lastFailureToastAt = nowMs;
         warn(`sharded-store[${label}]:`, cause?.message || cause);
         try {
             if (onWriteFailure) onWriteFailure(cause);
@@ -268,6 +243,7 @@ export function createShardedFileStore(config) {
                 'newer-version': `«${label}»: данные записаны более новой версией расширения — обновите UR Image Studio; запись отключена.`,
                 'no-user-files': `«${label}»: SillyTavern не поддерживает файловое хранилище (обновите SillyTavern); запись отключена.`,
                 'shard-unreadable': `«${label}»: не удалось прочитать часть данных при запуске — запись заблокирована, чтобы не потерять остальное. Перезагрузите страницу.`,
+                'no-file-list': `«${label}»: нужна SillyTavern 1.20 или новее — запись отключена.`,
             };
             const message = messages[reason] || `«${label}»: запись отключена (${reason}).`;
             if (onWriteFailure) onWriteFailure(new Error(reason));
@@ -284,6 +260,7 @@ export function createShardedFileStore(config) {
         const row = rowFor(id);
         let min = null, max = null;
         for (const record of state.records) {
+            if (isTombstone(record)) continue;   // tombstones carry no stamp
             const stamp = placeStamp(record);
             if (min === null || stamp < min) min = stamp;
             if (max === null || stamp > max) max = stamp;
@@ -302,7 +279,10 @@ export function createShardedFileStore(config) {
     /** Register a shard's records as the local state for `id` (no dirt). */
     function adoptShard(id, records) {
         shardState.set(id, { records, base: clone(records) });
-        for (const record of records) recordShard.set(String(record.id), id);
+        for (const record of records) {
+            if (isTombstone(record)) continue;   // not a live placement — no re-tombstoning, no re-placement
+            if (!recordShard.has(String(record.id))) recordShard.set(String(record.id), id);
+        }
         shards.push({ id, count: records.length, min: null, max: null });
         recomputeRow(id);
     }
@@ -318,11 +298,23 @@ export function createShardedFileStore(config) {
      * (oldest first). Gallery shards store newest-first, so the newest-first
      * mirror (`append: 'front'`) concatenates shards in REVERSE id order; refs
      * shards keep insertion order (`append: 'back'`) and concatenate ASC.
+     * Tombstones live only in the shard state — they are filtered out, so
+     * recordList() / snapshot() never return them.
      */
     function rebuildMirrorFromShards() {
         shards.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
         const ordered = append === 'front' ? [...shards].reverse() : shards;
-        const list = ordered.flatMap(row => shardState.get(row.id).records);
+        const all = ordered.flatMap(row => shardState.get(row.id).records);
+        // One record per id: two writers can put the same id into different
+        // shards, and the per-shard merge cannot see across shards. The newest
+        // copy wins; the others wait in their files until that shard is rewritten.
+        const winner = new Map();
+        for (const record of all) {
+            const key = String(record.id);
+            const best = winner.get(key);
+            if (!best || recordStamp(record) > recordStamp(best)) winner.set(key, record);
+        }
+        const list = all.filter(record => winner.get(String(record.id)) === record && !isTombstone(record));
         if (shardedKey) { mirror[shardedKey] = list; return; }
         mirror = list;
     }
@@ -353,55 +345,48 @@ export function createShardedFileStore(config) {
 
     // ── Load ──
 
+    /** Shard ids hidden in a listing: `<shardPrefix>sNNNN.json` names only. */
+    function shardIdsFromListing(names) {
+        const ids = [];
+        for (const name of names) {
+            if (typeof name !== 'string' || !name.startsWith(shardPrefix)) continue;
+            const tail = name.slice(shardPrefix.length);
+            if (!/^s\d+\.json$/.test(tail)) continue;
+            ids.push(tail.slice(0, -'.json'.length));
+        }
+        return ids.sort();
+    }
+
     /**
-     * Load every shard the manifest names, in parallel. A genuinely undeliverable
-     * shard (404/corrupt/newer) makes the whole store readonly: the merge base
-     * would be incomplete and a write could silently clobber the missing part.
-     * A THROWN read (5xx / surface unreachable) is transient, not absence —
-     * it returns null so the caller's detectAndLoadOnce restarts the whole
-     * load via ready() instead of bricking the session readonly.
-     * @returns {Promise<boolean|null>} true loaded, false readonly, null retry
+     * Load every shard the listing named, in parallel. A genuinely
+     * undeliverable shard (corrupt/newer ONLY) makes the whole store readonly:
+     * the merge base would be incomplete and a write could silently clobber
+     * the missing part. A 404 is not a refusal — the file was deleted between
+     * the listing and the read, so it contributes nothing. A THROWN read
+     * (5xx / surface unreachable) is transient, not absence — it returns null
+     * so the caller's detectAndLoadOnce restarts the whole load via ready()
+     * instead of bricking the session readonly.
+     * @returns {Promise<{bytes:number}|null|false>} loaded / retry / readonly
      */
-    async function loadShards(rows) {
-        const results = await Promise.all(rows.map(async row => {
+    async function loadShards(ids) {
+        let bytes = 0;
+        const results = await Promise.all(ids.map(async id => {
             try {
-                const text = await readFile(shardFileName(row.id));
-                if (text === null) {
-                    // Пустой шард, удалённый официальным маршрутом (empty-shard
-                    // cleanup), легитимно отсутствует: строка с count 0 не
-                    // несёт данных — пропускаем вместо readonly.
-                    if (row.count === 0) return { id: row.id, reason: 'ok', records: [] };
-                    return { id: row.id, reason: 'missing' };
-                }
+                const text = await readFile(shardFileName(id));
+                if (text === null) return { id, reason: 'gone' };
                 const parsed = parseShard(text, version);
                 if (parsed.reason === 'found' || parsed.reason === 'older') {
-                    return { id: row.id, reason: 'ok', records: parsed.value };
+                    bytes += text.length;
+                    return { id, reason: 'ok', records: parsed.value };
                 }
-                return { id: row.id, reason: parsed.reason };
+                return { id, reason: parsed.reason };
             } catch {
-                return { id: row.id, reason: 'transient' };
+                return { id, reason: 'transient' };
             }
         }));
-        const bad = results.find(result => result.reason !== 'ok');
+        const bad = results.find(result => result.reason !== 'ok' && result.reason !== 'gone');
         if (bad) {
             if (bad.reason === 'transient') return null;   // not proof of absence — retry via ready()
-            if (bad.reason === 'missing') {
-                // A manifest naming a shard the server cannot deliver used to
-                // brick the session readonly. The scan is safe — it only reads
-                // shard files and writes a derived manifest — the same recovery
-                // the corrupt-manifest path uses; a two-writer race row whose
-                // shard 404'd folds into the scan result as well.
-                mode = 'file';
-                writeBlockedReason = null;
-                try {
-                    await rebuildFromScan();
-                } catch {
-                    return null;   // recovery write failed transiently — retry via ready()
-                }
-                emit('store-mode', { store: label, result: 'file', reason: 'missing-shard-recovery', shard: bad.id });
-                log(`sharded-store[${label}]: manifest named a missing shard (${bad.id}) — rebuilt from scan`);
-                return mode;
-            }
             mode = 'readonly';
             writeBlockedReason = 'shard-unreadable';
             emit('store-mode', { store: label, result: 'readonly', reason: 'shard-unreadable', shard: bad.id });
@@ -409,59 +394,24 @@ export function createShardedFileStore(config) {
             refusePersist('shard-unreadable');
             return false;
         }
-        for (const result of results) adoptShard(result.id, result.records);
-        return true;
+        for (const result of results) {
+            if (result.reason === 'ok') adoptShard(result.id, result.records);
+        }
+        return { bytes };
     }
 
-    /**
-     * The manifest is corrupt or lost, but shard files may exist. Shard ids
-     * are gapless s0000…sNNNN by construction, so the sequence is recoverable
-     * by probing GETs until the first 404 (user-files has no directory
-     * listing). Every readable shard is adopted; the rebuilt manifest is
-     * written immediately so the next session does not re-probe. The probe
-     * loop catches its own read throws per file (a transient shard read just
-     * ends the scan); a throw OUT of this function means the recovery WRITE
-     * (the manifest upload) failed — the caller returns `null` so ready()
-     * retries the whole load from scratch, which is idempotent: this
-     * function resets the placement state before re-probing.
-     *
-     * Known limit of the gapless probe: a shrinking `replace()` can leave
-     * surplus old shard files on the server; if the manifest is later
-     * corrupted, those stale files are re-adopted — records resurrect rather
-     * than vanish, which is the acceptable direction. A future change may
-     * overwrite surplus files during the recovery; until then this stays a
-     * recovery-path-only limit.
-     */
-    async function rebuildFromScan() {
-        shards = [];
-        shardState = new Map();
-        recordShard = new Map();
-        for (let n = 0; n < 10_000; n++) {
-            const id = 's' + String(n).padStart(4, '0');
-            let text;
-            try { text = await readFile(shardFileName(id)); } catch { break; }
-            if (text === null) break;
-            const parsed = parseShard(text, version);
-            if (parsed.reason !== 'found' && parsed.reason !== 'older') break;
-            adoptShard(id, parsed.value);
-        }
-        rebuildMirrorFromShards();
-        registerLiveFiles();
-        if (!shards.length) {
-            warn(`sharded-store[${label}]: corrupt manifest and no readable shards — starting empty`);
-            return;
-        }
-        manifestDirty = true;
-        await writeManifest([]);
-        emit('store-recovered', { store: label, result: 'ok', shards: shards.length, entries: countEntries(mirror) });
-        log(`sharded-store[${label}]: manifest rebuilt from ${shards.length} shard(s)`);
+    function refuseNoFileList() {
+        mode = 'readonly';
+        writeBlockedReason = 'no-file-list';
+        emit('store-mode', { store: label, result: 'readonly', reason: 'no-file-list' });
+        refusePersist('no-file-list');
     }
 
     async function detectAndLoadOnce() {
         const started = Date.now();
         let probe;
         try {
-            probe = await fetch('/api/files/verify', { method: 'POST', headers: stHeaders(), body: JSON.stringify({ urls: [] }) });
+            probe = await probeUserFiles();
         } catch {
             return null;   // surface unreachable — ready() keeps retrying
         }
@@ -475,82 +425,66 @@ export function createShardedFileStore(config) {
         }
         mode = 'file';
 
-        let text = null;
-        try { text = await readFile(manifestName); } catch { text = undefined; }
-        if (text === undefined) return null;   // non-404 read failure — retry via ready()
-
-        if (text === null) {
-            if (!monolithName) {
+        // Shard discovery — the manifest's replacement. The listing is the
+        // shared truth about which shard files exist.
+        let names;
+        try {
+            names = await listFiles(shardPrefix);
+        } catch (cause) {
+            if (cause?.code === 'malformed') {
                 mirror = empty();
-                emit('store-mode', { store: label, result: 'file', reason: 'missing' });
-                emit('store-load', { store: label, result: 'missing', entries: countEntries(mirror), bytes: 0, ms: Date.now() - started });
+                refuseNoFileList();
                 return mode;
             }
-            // Initialize the mirror BEFORE migrating: rebuildMirrorFromShards()
-            // writes through `mirror[shardedKey]`, which would throw on a null
-            // mirror (and memoize a rejected readyPromise). empty() keeps the
-            // store's shape — a refs store keeps its folders.
+            return null;   // list not answering — the load retries via ready()
+        }
+        if (names === null) {
             mirror = empty();
+            refuseNoFileList();
+            return mode;
+        }
+
+        let ids = shardIdsFromListing(names);
+        // Initialize the mirror BEFORE adopting/migrating: rebuildMirrorFromShards()
+        // writes through `mirror[shardedKey]`, which would throw on a null
+        // mirror (and memoize a rejected readyPromise). empty() keeps the
+        // store's shape — a refs store keeps its folders.
+        mirror = empty();
+
+        let bytes = 0;
+        if (ids.length) {
+            const loaded = await loadShards(ids);
+            if (loaded === null) return null;   // transient shard read — the load retries via ready()
+            if (!loaded) return mode;           // readonly: an undeliverable listed shard
+            rebuildMirrorFromShards();
+            bytes = loaded.bytes;
+            shardsLoadedFromServer = true;
+        }
+
+        if (!ids.length && !monolithName) {
+            emit('store-mode', { store: label, result: 'file', reason: 'missing' });
+            emit('store-load', { store: label, result: 'missing', entries: countEntries(mirror), bytes: 0, ms: Date.now() - started });
+            return mode;
+        }
+
+        if (monolithName) {
             const verdict = await attemptMigration();
             if (verdict === 'unresolved') return null;   // monolith unreadable right now — retry
             if (verdict === 'refused') return mode;
             if (verdict === 'fresh') {
-                mirror = empty();
                 emit('store-mode', { store: label, result: 'file', reason: 'missing' });
                 emit('store-load', { store: label, result: 'missing', entries: countEntries(mirror), bytes: 0, ms: Date.now() - started });
             }
-            // 'migrated': the mirror is built from the shards — the satellite
-            // keys (refs folders) still come from the meta store.
-            if (metaStore) await hydrateMeta();
-            return mode;
+            // 'migrated' / 'done': attemptMigration reported itself; the
+            // satellite keys (refs folders) still come from the meta store.
         }
 
-        const parsed = parseManifest(text, version);
-        if (parsed.reason === 'newer') {
-            mode = 'readonly';
-            writeBlockedReason = 'newer-version';
-            emit('store-mode', { store: label, result: 'readonly', reason: 'newer-version' });
-            refusePersist('newer-version');
-            return mode;
-        }
-        if (parsed.reason === 'corrupt') {
-            // The scan is safe: it only reads shard files and writes a derived
-            // manifest. With NO readable shards the store legitimately starts
-            // empty — file-store's corrupt→repair semantics for a document
-            // whose data is already gone.
-            mirror = empty();
-            mode = 'file';
-            writeBlockedReason = null;
-            // A transient failure in the recovery WRITE (the only unwrapped
-            // throwing calls left inside rebuildFromScan) must not memoize a
-            // rejected readyPromise — that would brick every ready()/mutate()
-            // caller for the session. Return null instead: ready() re-probes,
-            // the (still corrupt) manifest is re-read and the scan re-runs —
-            // idempotent, the scan resets its own placement state first.
-            try {
-                await rebuildFromScan();
-            } catch {
-                return null;   // recovery write failed transiently — retry via ready()
-            }
-            emit('store-mode', { store: label, result: 'file', reason: 'corrupt-manifest' });
-            return mode;
-        }
-
-        mirror = empty();
-        const ok = await loadShards(parsed.value.shards || []);
-        if (ok === null) return null;   // transient shard read — the load retries via ready()
-        if (!ok) return mode;
-        manifestBaseRows = (parsed.value.shards || []).map(row => ({ ...row }));
-        rebuildMirrorFromShards();
-        registerLiveFiles();
         if (metaStore) await hydrateMeta();
-        totalBytes = text.length;
-        emit('store-mode', { store: label, result: 'file', reason: parsed.reason });
-        emit('store-load', {
-            store: label, result: parsed.reason, entries: countEntries(mirror),
-            bytes: totalBytes, ms: Date.now() - started,
-        });
-        log(`sharded-store[${label}]: mode=file, ${shards.length} shard(s), ${countEntries(mirror)} entr(ies)`);
+        if (ids.length) {
+            emit('store-mode', { store: label, result: 'file', reason: 'listing' });
+            emit('store-load', { store: label, result: 'listing', entries: countEntries(mirror), bytes, ms: Date.now() - started });
+            log(`sharded-store[${label}]: mode=file, ${shards.length} shard(s), ${countEntries(mirror)} entr(ies)`);
+        }
         return mode;
     }
 
@@ -615,7 +549,6 @@ export function createShardedFileStore(config) {
         }
         if (!shards.length || shards[shards.length - 1].count >= shardTarget) {
             adoptShard(nextShardId(), []);
-            manifestDirty = true;
         }
         const row = shards[shards.length - 1];
         const state = shardState.get(row.id);
@@ -630,8 +563,10 @@ export function createShardedFileStore(config) {
     /**
      * Diff the mirror against the pre-mutate snapshot. New records are placed
      * (frozen assignment), updated records mark their shard, removed records
-     * shrink theirs. Existing records never move between shards. Any real
-     * change dirties the manifest too — rows are cheap and derived.
+     * become tombstones in theirs — the removal must survive on the server,
+     * so the record is replaced by `{ id, _del }` instead of being spliced
+     * out (and its placement registry entry is dropped: the tombstone is not
+     * a live record, it must not be re-tombstoned with a fresh stamp later).
      */
     function syncFromMirror(before) {
         const list = recordList();
@@ -661,20 +596,20 @@ export function createShardedFileStore(config) {
             recordShard.delete(id);
             const state = shardState.get(sid);
             const idx = state.records.findIndex(r => String(r.id) === id);
-            if (idx !== -1) state.records.splice(idx, 1);
-            recomputeRow(sid);
-            if (shardState.get(sid).records.length === 0 && shards.length > 1) emptyShards.add(sid);
-            dirtyShards.add(sid);
-            changed = true;
+            if (idx !== -1) {
+                state.records[idx] = { id, _del: now() };
+                recomputeRow(sid);
+                dirtyShards.add(sid);
+                changed = true;
+            }
         }
         // After the removals too: the rebuild must see the settled shard state,
         // or a record deleted by the same mutation would stay in the mirror.
         if (outOfRange) rebuildMirrorFromShards();   // canonical newest-first order
-        if (changed) manifestDirty = true;
         return changed;
     }
 
-    // ── Persist: serialized loop — dirty shards first (merge per shard), manifest last ──
+    // ── Persist: serialized loop — listing first, then dirty shards ──
 
     function schedulePersist() {
         if (mirror === null) return Promise.resolve(false);
@@ -706,7 +641,9 @@ export function createShardedFileStore(config) {
      * Splice merged records back: the shard state becomes the merged array,
      * `append: 'front'` shards are re-sorted newest-first (merge appends
      * foreign additions at the end; the stamp order is the shard contract),
-     * and the mirror is rebuilt so reads see the true state.
+     * and the mirror is rebuilt so reads see the true state. Tombstones that
+     * came back from the merge are kept in the shard but NOT registered as
+     * live placements.
      */
     function applyMergedRecords(id, records) {
         const state = shardState.get(id);
@@ -717,6 +654,7 @@ export function createShardedFileStore(config) {
         // next sync would see them as unplaced and re-place them as new —
         // duplicating them across (or within) shards, persistent on reload.
         for (const record of records) {
+            if (isTombstone(record)) continue;
             const key = String(record.id);
             if (!recordShard.has(key)) recordShard.set(key, id);
         }
@@ -726,27 +664,61 @@ export function createShardedFileStore(config) {
     }
 
     /**
-     * Load a shard this session has never seen (another tab made it).
-     * @returns {Promise<'adopted'|'missing'|'error'>}
-     *   'adopted' — records fetched and registered;
-     *   'missing' — 404, or an empty file (nothing to adopt, an emptied
-     *   shard): the row may be dropped from the manifest;
-     *   'error'   — unreachable / corrupt / newer build: NOT proof of
-     *   absence, the row must not be silently dropped.
+     * Pre-write listing — the manifest's replacement as the shared view of
+     * which shard files exist. Shards another writer added since this session
+     * loaded are ADOPTED: their records join the shard state and the mirror,
+     * and this session never rewrites their files. Under `suppressMergeOnce`
+     * (migration / replace) the server is clobbered rather than merged, so
+     * the listed shards it does not know are surplus: they are handed to the
+     * caller, who deletes them once the new shards are on the server.
+     * @returns {Promise<boolean>} false — the write must stop with the queued
+     *   shards still dirty (route missing, list not answering, or a foreign
+     *   shard that cannot be read).
      */
-    async function adoptForeignShard(row) {
-        let text;
+    async function refreshShardListing(surplus) {
+        if (!mergeWithServer) return true;
+        let names;
         try {
-            text = await readFile(shardFileName(row.id));
-        } catch {
-            return 'error';   // transient read failure — the shard may be healthy
+            names = await listFiles(shardPrefix);
+        } catch (cause) {
+            if (cause?.code === 'malformed') {
+                refuseNoFileList();
+            } else {
+                // A network failure is not proof of anything — retry the whole
+                // settle on the next mutation/flush; nothing was written.
+                warn(`sharded-store[${label}]: pre-write listing failed:`, cause?.message || cause);
+                emit('store-write-skipped', { store: label, reason: 'list-error', level: 'warn' });
+            }
+            return false;
         }
-        if (text === null) return 'missing';
-        const parsed = parseShard(text, version);
-        if (parsed.reason !== 'found' && parsed.reason !== 'older') return 'error';
-        if (!parsed.value.length) return 'missing';
-        adoptShard(row.id, parsed.value);
-        return 'adopted';
+        if (names === null) {
+            refuseNoFileList();
+            return false;
+        }
+        for (const id of shardIdsFromListing(names)) {
+            if (rowFor(id)) continue;
+            if (suppressMergeOnce) { surplus.push(shardFileName(id)); continue; }
+            let text;
+            try {
+                text = await readFile(shardFileName(id));
+            } catch (cause) {
+                // Not proof of absence (5xx): dropping the file would orphan
+                // live foreign data. Stop the settle — the next one retries.
+                warn(`sharded-store[${label}]: foreign shard ${id} unreadable:`, cause?.message || cause);
+                emit('store-write-skipped', { store: label, reason: 'adopt-error', shard: id, level: 'warn' });
+                return false;
+            }
+            if (text === null) continue;   // deleted between list and read
+            const parsed = parseShard(text, version);
+            if (parsed.reason === 'newer') {
+                refusePersist('newer-version');
+                return false;
+            }
+            if (parsed.reason !== 'found' && parsed.reason !== 'older') continue;   // unreadable foreign file — leave it be
+            adoptShard(id, parsed.value);
+            rebuildMirrorFromShards();   // adopted records must reach the mirror
+        }
+        return true;
     }
 
     /**
@@ -766,155 +738,50 @@ export function createShardedFileStore(config) {
         return true;
     }
 
-    /**
-     * Upload the manifest. Foreign shard rows unknown to this session are
-     * adopted first (their records fetched and merged into the mirror), then
-     * the row set is three-way merged (base = our rows as of the last landed
-     * manifest write). KNOWN LIMITATION, shared with the sibling store's
-     * whole-document merge: a row another tab deleted while we never touched
-     * its shard can be resurrected by our write — without tombstones the
-     * merge cannot tell a foreign deletion from a stale read. An adoption
-     * that fails for any reason other than 404 aborts the write (the row
-     * stays queued); rows without local shard state are skipped, never
-     * invented.
-     */
-    async function writeManifest(manifestBase) {
-        const started = Date.now();
-        let serverRows = null;
-        if (mergeWithServer && !suppressMergeOnce) {
-            const text = await readFile(manifestName);
-            if (text !== null) {
-                const parsed = parseManifest(text, version);
-                if (parsed.reason === 'newer') {
-                    refusePersist('newer-version');
-                    manifestDirty = true;   // refusals do not consume the queued work
-                    return false;
-                }
-                if (parsed.reason === 'found' || parsed.reason === 'older') serverRows = parsed.value.shards;
-                // corrupt → our rows are the only source: the write rebuilds
-            }
-        }
-        if (serverRows) {
-            for (const row of serverRows) {
-                if (rowFor(row.id)) continue;
-                if (await adoptForeignShard(row) === 'error') {
-                    // Not proof of absence (5xx / corrupt / newer build):
-                    // dropping the row would orphan live foreign data, a
-                    // newer build's row would be clobbered. Abort the write —
-                    // the next settle re-reads the manifest and retries.
-                    // Per-settle at most one abort, so no dedupe is needed.
-                    emit('store-write-skipped', { store: label, reason: 'adopt-error', shard: row.id, level: 'warn' });
-                    manifestDirty = true;
-                    lastWriteOk = false;   // flush() must report the unfinished write
-                    return false;
-                }
-            }
-            if (shards.some(row => !manifestBase.some(baseRow => baseRow.id === row.id))) {
-                rebuildMirrorFromShards();   // adopted records must reach the mirror
-            }
-        }
-        const ourRows = shards.map(row => ({ ...row }));
-        let rows = ourRows;
-        if (serverRows) {
-            const merged = mergeServerValue(manifestBase, serverRows, ourRows);
-            if (merged) rows = merged.filter(row => shardState.has(row.id) || emptyShards.has(row.id));
-        }
-        shards = [...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-        const bytes = await uploadDoc(manifestName, manifestDoc(label, version, shards.map(row => ({ ...row }))));
-        manifestBaseRows = shards.map(row => ({ ...row }));
-        totalBytes = bytes;
-        emit('store-write', { store: label, result: 'success', shard: 'manifest', entries: shards.length, bytes, ms: Date.now() - started });
-        return true;
-    }
-
     async function runWriteLoop() {
         let ok = true;
         let failed = null;
-        const manifestBase = manifestBaseRows.map(row => ({ ...row }));
         const deletionsThisRun = [];
         try {
-            while (true) {
-                const id = dirtyShards.values().next().value;
-                if (id === undefined) break;
-                dirtyShards.delete(id);
-                if (emptyShards.has(id)) {
-                    // The shard lost every record: neutralize it to records:[]
-                    // (гарантия от «воскрешения» сканом при неудаче delete),
-                    // drop it from the manifest; файл удаляется официальным
-                    // маршрутом после манифеста — см. deletionsThisRun ниже.
-                    emptyShards.delete(id);
-                    const started = Date.now();
+            // The listing must succeed before anything is written: a settle
+            // that cannot see the shared shard set stops here with its queued
+            // shards still dirty (flush() reports false; nothing was written).
+            if (!(await refreshShardListing(deletionsThisRun))) {
+                ok = false;
+                lastWriteOk = false;   // flush() must report the unfinished write
+            } else {
+                while (true) {
+                    const id = dirtyShards.values().next().value;
+                    if (id === undefined) break;
+                    dirtyShards.delete(id);
                     try {
-                        const bytes = await uploadDoc(shardFileName(id), shardDoc(label, version, id, []));
-                        emit('store-write', { store: label, result: 'success', shard: id, entries: 0, bytes, ms: Date.now() - started });
+                        if (!(await writeShard(id))) { ok = false; break; }
                     } catch (cause) {
-                        dirtyShards.add(id);
-                        emptyShards.add(id);
+                        dirtyShards.add(id);   // stays pending: next mutation or flush retries
                         failed = { cause, shard: id };
                         break;
                     }
-                    // A mutation coalesced while the empty overwrite was in
-                    // flight may have placed records into the dying shard.
-                    // Re-validate before dropping, or recordShard would keep
-                    // pointing at deleted state and every later settle would
-                    // throw on it.
-                    if ((shardState.get(id)?.records.length ?? 0) > 0) {
-                        dirtyShards.add(id);   // stays alive; the merge-write below replaces the empty file
-                        continue;
-                    }
-                    shardState.delete(id);
-                    shards = shards.filter(row => row.id !== id);
-                    for (const [rid, sid] of recordShard) if (sid === id) recordShard.delete(rid);
-                    manifestDirty = true;
-                    // Пустой файл больше не обязан гнить на диске: после
-                    // манифеста (без этой строки) файл удаляется официальным
-                    // маршрутом. Порядок важен — читатель, загрузивший старый
-                    // манифест до нашего DELETE, увидит файл (records: []) и
-                    // не упадёт в readonly; после нашего манифеста строка уже
-                    // не называет файл. Неудача DELETE — статус-кво (пустой
-                    // файл остаётся).
-                    deletionsThisRun.push(shardFileName(id));
-                    continue;
                 }
-                try {
-                    if (!(await writeShard(id))) { ok = false; break; }
-                } catch (cause) {
-                    dirtyShards.add(id);   // stays pending: next mutation or flush retries
-                    failed = { cause, shard: id };
-                    break;
-                }
-            }
-            // `failed` too: a shard upload that threw must not be followed by
-            // a manifest naming that shard — the next load would find the row
-            // and not the file, and go readonly ('shard-unreadable').
-            if (ok && !failed && manifestDirty) {
-                manifestDirty = false;
-                try {
-                    if (!(await writeManifest(manifestBase))) ok = false;
-                } catch (cause) {
-                    manifestDirty = true;
-                    failed = { cause, shard: 'manifest' };
-                }
-            }
-            // Удаление пустых shard-файлов — строго ПОСЛЕ манифеста, который
-            // больше не называет их (см. комментарий в empty-ветке выше).
-            if (ok && !failed && deletionsThisRun.length) {
-                for (const name of deletionsThisRun) {
-                    try {
-                        await deleteDocFile(name);
-                        emit('store-write', { store: label, result: 'success', shard: name, entries: 0, deleted: true });
-                    } catch (cause) {
-                        // Статус-кво: пустой файл остаётся на диске (старое
-                        // поведение). Не проваливаем запись — данные уже
-                        // консистентны (манифест строку не называет).
-                        warn(`sharded-store[${label}]: empty shard delete failed (kept as records:[]): ${cause.message || cause}`);
-                        emit('store-write', { store: label, result: 'success', shard: name, entries: 0, deleted: false, level: 'warn' });
+                // Surplus shard files (a replace re-chunked the collection
+                // into fewer shards) go only now, after every new shard
+                // reached the server: a failed restore keeps the old files.
+                if (ok && !failed && deletionsThisRun.length) {
+                    for (const name of deletionsThisRun) {
+                        try {
+                            await deleteDocFile(name);
+                            emit('store-write', { store: label, result: 'success', shard: name, entries: 0, deleted: true });
+                        } catch (cause) {
+                            // Status quo: the surplus file stays on disk. The
+                            // write is not failed — every new shard is on the server.
+                            warn(`sharded-store[${label}]: surplus shard delete failed (file kept): ${cause.message || cause}`);
+                            emit('store-write', { store: label, result: 'success', shard: name, entries: 0, deleted: false, level: 'warn' });
+                        }
                     }
                 }
             }
         } finally {
             writeJob = null;
-            suppressMergeOnce = false;   // consumed: the next settle merges again
+            if (ok) suppressMergeOnce = false;   // a completed clobber merges again afterwards; a failed one stays queued
         }
         if (failed) {
             ok = false;
@@ -932,19 +799,32 @@ export function createShardedFileStore(config) {
     // ── Migration ──
 
     /**
-     * Manifest missing + monolith configured → migrate. Chunks the monolith by
-     * position (its array already IS the logical order), writes the shards
-     * WITHOUT merge (the monolith is the authority until the manifest commit;
-     * two simultaneous migrations produce identical content and converge),
-     * commits with the manifest, then tombstones the monolith. An interruption
-     * before the manifest write repeats cleanly on the next ready().
-     * @returns {Promise<'migrated'|'fresh'|'refused'|'unresolved'>}
+     * Monolith → shards, for stores that predate sharding. Shards are written
+     * first (without merge — the monolith is the migration authority; two
+     * simultaneous migrations produce identical content and converge), the
+     * tombstone upload of the monolith commits the migration. The tombstone
+     * is also the marker that migration is done: while it is missing (an
+     * interrupted attempt, or the one lost write) the migration re-runs only
+     * when the loaded shards do NOT cover the monolith's record ids — an
+     * interrupted attempt left a partial prefix behind, while a completed
+     * migration whose tombstone failed has every id in place, and re-chunking
+     * the monolith over those shards would revert post-migration edits.
+     * @returns {Promise<'migrated'|'done'|'fresh'|'refused'|'unresolved'>}
      */
     async function attemptMigration() {
         let text;
         try { text = await readFile(monolithName); } catch { return 'unresolved'; }
         if (text === null) return 'fresh';
         const parsed = parseMonolith(text, version, monolithKey);
+        // Already migrated (tombstoned monolith — even a newer-versioned one):
+        // nothing to move, nothing to write — the store comes up as loaded.
+        if (parsed.reason === 'migrated') return 'migrated';
+        if (shards.length && parsed.reason !== 'found' && parsed.reason !== 'older') {
+            // Shards exist and the monolith holds no readable data (a newer
+            // build's or a corrupt file): the shards own the data — ignore it,
+            // exactly like the old manifest path never re-read the monolith.
+            return 'done';
+        }
         if (parsed.reason === 'newer') {
             mode = 'readonly';
             writeBlockedReason = 'newer-version';
@@ -954,15 +834,11 @@ export function createShardedFileStore(config) {
         }
         const body = parsed.reason === 'found' || parsed.reason === 'older' ? parsed.value : null;
         if (body === null) {
-            if (parsed.reason === 'corrupt') {
-                // A corrupt monolith is not a tombstone: come up empty and
-                // loud, leave the file untouched so a hand-fix can migrate
-                // later (mirrors the monolith-shape guard below).
-                emit('store-migrated', { store: label, result: 'error', reason: 'monolith-corrupt' });
-                warn(`sharded-store[${label}]: monolith is corrupt — migration skipped`);
-            }
-            // Already migrated (tombstoned monolith): nothing to move, nothing
-            // to write — the store simply comes up empty.
+            // A corrupt monolith is not a tombstone: come up empty and loud,
+            // leave the file untouched so a hand-fix can migrate later
+            // (mirrors the monolith-shape guard below).
+            emit('store-migrated', { store: label, result: 'error', reason: 'monolith-corrupt' });
+            warn(`sharded-store[${label}]: monolith is corrupt — migration skipped`);
             mirror = empty();
             return 'migrated';
         }
@@ -981,10 +857,26 @@ export function createShardedFileStore(config) {
             ? (Array.isArray(body[shardedKey]) ? body[shardedKey] : null)
             : body;
         if (!Array.isArray(records)) {
+            if (shards.length) return 'done';   // misshapen monolith, live shards: the shards win
             emit('store-migrated', { store: label, result: 'error', reason: 'monolith-shape' });
             warn(`sharded-store[${label}]: monolith has an unexpected shape — migration skipped`);
+            mirror = empty();
             return 'migrated';
         }
+        // A completed migration whose tombstone write got lost: the server's
+        // shards already hold every monolith record (live or tombstoned).
+        // Re-chunking the monolith over them would revert post-migration
+        // edits — leave the monolith in place; it stays unread until a manual
+        // cleanup. Only Server-loaded shards count: leftover in-memory state
+        // from an interrupted attempt in THIS session must not block the
+        // idempotent retry.
+        const shardRecordIds = new Set();
+        for (const state of shardState.values()) {
+            for (const record of state.records) shardRecordIds.add(String(record.id));
+        }
+        const covered = records.length > 0 &&
+            records.every(r => shardRecordIds.has(String(r.id)));
+        if (shards.length && shardsLoadedFromServer && covered) return 'done';
         if (shardedKey && body && metaStore && meta?.keys?.length) {
             // Satellite arrays (refs folders) ride the meta store, never shards;
             // the legacy monolith is their only pre-migration home. Without this
@@ -1002,7 +894,7 @@ export function createShardedFileStore(config) {
             });
             const flushed = await metaStore.flush();
             // A transient meta-upload failure must not commit the migration:
-            // manifest + tombstone would strand folders that only lived in the
+            // shards + tombstone would strand folders that only lived in the
             // monolith. 'unresolved' sends ready() into the idempotent retry —
             // the monolith is untouched and this attempt has written no shards.
             // A readonly meta store (a newer build's meta file) stays as-is:
@@ -1017,9 +909,7 @@ export function createShardedFileStore(config) {
         shardState = new Map();
         recordShard = new Map();
         dirtyShards = new Set();
-        emptyShards = new Set();
-        manifestBaseRows = [];
-        manifestDirty = false;
+        shardsLoadedFromServer = false;
         const ordered = oldestFirst(records);
         for (let i = 0; i < ordered.length; i += shardTarget) {
             const chunk = ordered.slice(i, i + shardTarget);
@@ -1029,16 +919,15 @@ export function createShardedFileStore(config) {
             dirtyShards.add(id);
         }
         rebuildMirrorFromShards();   // the mirror must reflect the migrated records
-        manifestDirty = true;
         suppressMergeOnce = true;   // the monolith is the migration authority
         const outcome = await runWriteLoop();
         if (!outcome) return 'unresolved';
         try {
             await uploadDoc(monolithName, tombstoneDoc(label, version));
         } catch (cause) {
-            // The migration has committed (the manifest exists), so a failed
-            // tombstone is benign across restarts: the next ready() takes the
-            // manifest path and never re-reads the monolith.
+            // The migration has committed (the shards are on the server), so a
+            // failed tombstone is mostly benign: the next ready() finds every
+            // monolith id already in the shards and skips re-chunking ('done').
             emit('store-migrated', { store: label, result: 'error', reason: String(cause?.message || cause) });
             warn(`sharded-store[${label}]: tombstone upload failed:`, cause?.message || cause);
             return 'migrated';
@@ -1082,7 +971,8 @@ export function createShardedFileStore(config) {
         /**
          * Replace the whole value and await durability (backup restore). The
          * server is clobbered, not merged (suppressMergeOnce): shards are
-         * re-chunked by position from the value.
+         * re-chunked by position from the value, and the pre-write listing
+         * deletes stray shard files the new value does not cover.
          */
         async replace(value) {
             await ready();
@@ -1091,8 +981,7 @@ export function createShardedFileStore(config) {
             shardState = new Map();
             recordShard = new Map();
             dirtyShards = new Set();
-            emptyShards = new Set();
-            manifestBaseRows = [];
+            shardsLoadedFromServer = false;
             const ordered = oldestFirst(recordList());
             for (let i = 0; i < ordered.length; i += shardTarget) {
                 const chunk = ordered.slice(i, i + shardTarget).map(record => record);
@@ -1101,7 +990,6 @@ export function createShardedFileStore(config) {
                 adoptShard(id, chunk);
                 dirtyShards.add(id);
             }
-            manifestDirty = true;
             suppressMergeOnce = true;
             if (metaStore) await syncMeta(true);
             const job = schedulePersist();
@@ -1121,79 +1009,46 @@ export function createShardedFileStore(config) {
          * Last-chance durability on page unload: dirty shards whose payloads
          * fit the keepalive cap fly with `keepalive: true` (idempotent
          * full-file writes). Over-limit shards are skipped with one aggregated
-         * event — the same honest behavior as file-store, at shard size. The
-         * manifest is sent only when every dirty shard flew: a skipped shard
-         * means the manifest stays behind on purpose — rebuildFromScan
-         * recovers a missing manifest, nothing recovers a manifest naming a
-         * missing shard. Dirty flags are NOT cleared: the write loop
-         * re-sending identical content later is harmless.
+         * event — the same honest behavior as file-store, at shard size.
+         * Dirty flags are NOT cleared: the write loop re-sending identical
+         * content later is harmless.
          *
          * The meta satellite (refs folders) flushes here too: a folders-only
-         * edit leaves no shard/manifest dirt, and without this a failed or
-         * in-flight meta upload at pagehide would silently revert the rename
-         * on reload (the pre-sharding monolith flush carried it). Same
-         * fire-and-forget shape — file-store's own guard no-ops it when
-         * nothing is pending.
+         * edit leaves no shard dirt, and without this a failed or in-flight
+         * meta upload at pagehide would silently revert the rename on reload
+         * (the pre-sharding monolith flush carried it). Same fire-and-forget
+         * shape — file-store's own guard no-ops it when nothing is pending.
          */
         flushOnUnload() {
             if (mode !== 'file') return;
             if (metaStore) metaStore.flushOnUnload();
-            if (!dirtyShards.size && !manifestDirty) return;
+            if (!dirtyShards.size) return;
             let sent = 0, skipped = 0, failed = 0, bytes = 0;
-            const shardSends = [];
+            const sends = [];
             for (const id of [...dirtyShards]) {
                 const state = shardState.get(id);
                 if (!state) continue;
                 const json = JSON.stringify(shardDoc(label, version, id, state.records));
                 if (json.length > keepaliveLimit) { skipped++; continue; }
                 try {
-                    shardSends.push(
-                        fetch(UPLOAD_URL, {
-                            method: 'POST',
-                            headers: stHeaders(),
-                            body: JSON.stringify({ name: shardFileName(id), data: textToBase64(json) }),
-                            keepalive: true,
-                        }).then(response => { if (!response?.ok) failed++; }, () => { failed++; }),
+                    sends.push(
+                        uploadFile(shardFileName(id), textToBase64(json), { keepalive: true })
+                            .then(response => { if (!response?.ok) failed++; }, () => { failed++; }),
                     );
                     sent++;
                     bytes += json.length;
                 } catch { failed++; }
             }
-            // Suppressed when any shard was skipped OR failed: a manifest
-            // naming a file the server cannot deliver would leave the next
-            // session permanently readonly ('shard-unreadable') — a reload
-            // cannot fix that; a MISSING manifest is the recoverable state
-            // (rebuildFromScan). The send therefore waits for the shard
-            // outcomes; if the page dies before the chain completes, the
-            // manifest stays behind on purpose.
-            if (manifestDirty && !skipped) {
-                void Promise.all(shardSends).then(() => {
-                    if (failed) {
-                        emit('store-unload-flush', { store: label, result: 'skipped', shards: sent, skipped, failed, bytes });
-                        return;
-                    }
-                    const json = JSON.stringify(manifestDoc(label, version, shards.map(row => ({ ...row }))));
-                    if (json.length > keepaliveLimit) {
-                        emit('store-unload-flush', { store: label, result: 'skipped', shards: sent, skipped: skipped + 1, failed, bytes });
-                        return;
-                    }
-                    try {
-                        void fetch(UPLOAD_URL, {
-                            method: 'POST',
-                            headers: stHeaders(),
-                            body: JSON.stringify({ name: manifestName, data: textToBase64(json) }),
-                            keepalive: true,
-                        });
-                        sent++;
-                        bytes += json.length;
-                        emit('store-unload-flush', { store: label, result: 'sent', shards: sent, skipped, failed, bytes });
-                    } catch { /* teardown */ }
-                });
+            if (!sent) {
+                emit('store-unload-flush', { store: label, result: 'skipped', shards: sent, skipped, bytes });
                 return;
             }
-            if (sent || skipped) {
-                emit('store-unload-flush', { store: label, result: sent ? 'sent' : 'skipped', shards: sent, skipped, bytes });
-            }
+            // The journal event waits for the send outcomes so the failed count
+            // is honest; the page dying earlier simply loses the event, the
+            // keepalive requests themselves are already dispatched.
+            void Promise.allSettled(sends).then(() => {
+                emit('store-unload-flush', { store: label, result: 'sent', shards: sent, skipped, failed, bytes });
+            });
         },
         /** Clean-hook support: same freeze as the plain store's suspend(). */
         suspend() {
@@ -1204,7 +1059,7 @@ export function createShardedFileStore(config) {
         footprint() {
             return {
                 label,
-                file: manifestName,
+                file: `${shardPrefix}*`,
                 mode,
                 entries: mirror === null ? null : countEntries(mirror),
                 bytes: totalBytes,
@@ -1212,7 +1067,11 @@ export function createShardedFileStore(config) {
                 lastError,
             };
         },
-        diagnostics: () => ({ mode, shards: shards.length, entries: mirror === null ? null : countEntries(mirror) }),
+        diagnostics: () => ({
+            mode, shards: shards.length,
+            maxShard: shards.reduce((max, row) => Math.max(max, row.count || 0), 0),
+            entries: mirror === null ? null : countEntries(mirror),
+        }),
         reset() {
             mode = 'unknown';
             readyPromise = null;
@@ -1221,10 +1080,8 @@ export function createShardedFileStore(config) {
             shardState = new Map();
             recordShard = new Map();
             dirtyShards = new Set();
-            emptyShards = new Set();
-            manifestDirty = false;
-            manifestBaseRows = [];
             suppressMergeOnce = false;
+            shardsLoadedFromServer = false;
             writeJob = null;
             lastWriteOk = true;
             lastFailureToastAt = 0;
