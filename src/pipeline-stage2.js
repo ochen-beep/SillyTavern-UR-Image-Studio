@@ -21,7 +21,7 @@ import {
 } from './generation-drafts.js';
 import { resolvePromptReferenceContext } from './scene-context.js';
 import { materializeStage2References, summarizeReference } from './references.js';
-import { resolveChatConfigSnapshot, buildCandidates } from './pipeline-config.js';
+import { resolveChatConfigSnapshot, resolveConnectionRoute, buildCandidates } from './pipeline-config.js';
 import { resolveConnection } from './connections.js';
 import { recordReferenceEvidence } from './connection-evidence.js';
 import { playStageSound } from './notify.js';
@@ -238,7 +238,8 @@ export async function runStage2ForDraft(input, onStatus = () => {}, signal, opts
         // submit time, not whatever is active right now.
         imageConnId = snapshot.imageProfileId || null;
         const resolvedConnection = imageConnId ? await resolveConnection(imageConnId) : null;
-        effectiveRoute = snapshot.imageRoute || resolvedConnection?.conn?.selectedRoute || null;
+        // Snapshots from auto/launcher carry no imageRoute; resolve it from the captured defaults.
+        effectiveRoute = snapshot.imageRoute || resolveConnectionRoute(resolvedConnection?.conn, snapshot.generationDefaults);
         // Kept for the diagnostic log line: `editProtocol` lives on the
         // connection, so without it the observer would report every edit as
         // multipart regardless of what the provider actually sent.

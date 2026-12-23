@@ -789,8 +789,8 @@ export function flushAllFileStores() {
 /**
  * Version-contract parse for the sharded sibling: same refusal rules as
  * `parseDoc` (corrupt / newer / older / found) without the `[key]` extraction —
- * sharded docs carry `kind`/`store`/`id` alongside `v`, and the manifest value
- * is the whole body. `value` of `newer`/`found`/`older` is the whole doc.
+ * sharded docs carry `kind`/`store`/`id` alongside `v`, and the value is the
+ * whole body. `value` of `newer`/`found`/`older` is the whole doc.
  */
 export function parseVersionedDoc(text, { version }) {
     let doc;

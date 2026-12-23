@@ -97,7 +97,6 @@ function makeStore(overrides = {}) {
     const n = ++labelCounter;
     return createShardedFileStore({
         label: `shard-test-${n}`,
-        manifestName: `t${n}_manifest.json`,
         shardPrefix: `t${n}_shard_`,
         monolithName: `t${n}_old.json`,
         monolithKey: 'cards',
@@ -113,7 +112,6 @@ function makeStore(overrides = {}) {
 }
 
 const shardName = (store, id) => `${store.shardPrefix}${id}.json`;
-const manifestName = store => store.manifestName;
 
 beforeEach(() => {
     serverFiles.clear();

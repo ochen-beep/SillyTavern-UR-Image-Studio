@@ -32,7 +32,6 @@ import { recordDiagnosticEvent } from './diagnostic-events.js';
 import { isStudioActive, getStudioBinding, saveStudioBinding } from './studio-scope.js';
 
 const REFS_FILE_NAME = 'uris_refs.json';
-export const REFS_MANIFEST_NAME = 'uris_refs_manifest.json';
 export const REFS_SHARD_PREFIX = 'uris_refs_shard_';
 export const REFS_META_NAME = 'uris_refs_meta.json';
 export const REFS_STORE_VERSION = 1;
@@ -46,7 +45,6 @@ function documentKey(collection) {
 
 const refsStore = createShardedFileStore({
     label: 'references',
-    manifestName: REFS_MANIFEST_NAME,
     shardPrefix: REFS_SHARD_PREFIX,
     monolithName: REFS_FILE_NAME,
     monolithKey: 'data',
@@ -55,9 +53,8 @@ const refsStore = createShardedFileStore({
     append: 'back',
     placeByStamp: false,
     shardedKey: 'refs',
-    // refs: insertion-ordered array; folders are a small satellite array that
-    // must not ride the manifest (the manifest has to be rebuildable from a
-    // shard scan alone — user-files has no directory listing).
+    // refs: insertion-ordered array; folders are a small satellite kept in
+    // their own meta file so folder edits do not rewrite the refs shards.
     meta: { name: REFS_META_NAME, keys: ['folders'], empty: () => ({ folders: [] }) },
     empty: () => ({ refs: [], folders: [] }),
     countEntries: value => (Array.isArray(value?.refs) ? value.refs.length : null),

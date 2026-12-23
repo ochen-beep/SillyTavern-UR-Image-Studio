@@ -11,7 +11,7 @@
  * `src/file-store.js` for the shared machinery and
  * `docs/plans/2026-09-12-storage-externalization.md` for the rationale. Since
  * 2026-10-03 the index lives in `createShardedFileStore`: fixed-size
- * `uris_gallery_shard_*.json` files behind a tiny `uris_gallery_manifest.json`
+ * `uris_gallery_shard_*.json` files discovered by the user-files listing
  * (`uris_gallery.json` remains only as the one-time migration source), so a
  * mutation uploads one shard — the write cost is bounded by the shard size,
  * not the index size. Миграция из монолита — в sharded-file-store.js; миграция
@@ -30,7 +30,6 @@ import { createShardedFileStore } from './sharded-file-store.js';
 import { readUrisSidecar } from './png-sidecar.js';
 
 export const GALLERY_FILE_NAME = 'uris_gallery.json';
-export const GALLERY_MANIFEST_NAME = 'uris_gallery_manifest.json';
 export const GALLERY_SHARD_PREFIX = 'uris_gallery_shard_';
 export const GALLERY_STORE_VERSION = 1;
 const GALLERY_STORE_KEY = 'cards';
@@ -73,7 +72,6 @@ export const GALLERY_REPACK_MAX_SHARD = GALLERY_SHARD_TARGET * 3;
 
 const galleryStore = createShardedFileStore({
     label: 'gallery',
-    manifestName: GALLERY_MANIFEST_NAME,
     shardPrefix: GALLERY_SHARD_PREFIX,
     monolithName: GALLERY_FILE_NAME,
     monolithKey: GALLERY_STORE_KEY,

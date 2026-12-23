@@ -233,7 +233,6 @@ describe('gallery file store: two-session lost update', () => {
         const { resetFileStoresForTests } = await import('../src/file-store.js');
         const tabB = createShardedFileStore({
             label: 'gallery-tab-b',
-            manifestName: gallery.GALLERY_MANIFEST_NAME,
             shardPrefix: gallery.GALLERY_SHARD_PREFIX,
             monolithName: gallery.GALLERY_FILE_NAME,
             monolithKey: 'cards',

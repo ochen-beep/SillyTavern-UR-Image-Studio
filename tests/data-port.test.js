@@ -41,11 +41,20 @@ const {
     exportUrisData, importUrisData,
     normalizeBackup, sanitizeBackupValue, summarizeBackup,
 } = await import('../src/data-port.js');
-const { listTemplateRecords, flushTemplateWrites } = await import('../src/template-file-store.js');
+const { listTemplateRecords, flushTemplateWrites, resetTemplateFileStoreForTests } = await import('../src/template-file-store.js');
+const { resetRefStoreForTests } = await import('../src/refs-library.js');
+const { resetParamPresetStoreForTests } = await import('../src/param-presets.js');
+const { resetGalleryStoreForTests } = await import('../src/gallery-index.js');
+const { resetTemplateStoreForTests } = await import('../src/prompt-templates.js');
 
 function seed() {
     memoryStore.clear();
     serverFiles.clear();
+    resetTemplateFileStoreForTests();
+    resetRefStoreForTests();
+    resetParamPresetStoreForTests();
+    resetGalleryStoreForTests();
+    resetTemplateStoreForTests();
     chatId = null;
     chatMetadata = {};
     extensionSettings = { enabled: true };
@@ -654,6 +663,42 @@ test('merge mode unions refs/folders/templates/presets/connections by id instead
     assert.equal(refs.find(r => r.id === 'ref-existing').name, 'Override', 'incoming overrides same id');
     assert.deepEqual((await listFolders()).map(f => f.id).sort(), ['folder-existing', 'folder-new']);
     assert.deepEqual((await getParamPresetsForExport()).map(p => p.id).sort(), ['preset-existing', 'preset-new']);
+});
+
+test('merge mode unions incoming collections with live file-store records when settings carries no copies', async () => {
+    seed();
+    const refsLib = await import('../src/refs-library.js');
+    const presetLib = await import('../src/param-presets.js');
+    const templates = await import('../src/prompt-templates.js');
+
+    await refsLib.replaceRefsRecords({
+        refs: [{ id: 'ref-live', name: 'Live' }],
+        folders: [{ id: 'folder-live', name: 'Live folder', color: '#4a90d9', order: 0 }],
+    });
+    await presetLib.replaceParamPresetRecords([{ id: 'preset-live', name: 'Live preset' }]);
+    await templates.replaceTemplateStoreRecords([{ id: 'tpl-live', name: 'Live tpl', type: 'instruction', instruction: 'live' }]);
+    await refsLib.flushRefsWrites();
+    await presetLib.flushParamPresetWrites();
+    await flushTemplateWrites();
+
+    // Post-unification settings blob: live collections have no copies here.
+    extensionSettings.imageConnections = { connections: [] };
+
+    await importUrisData({
+        version: 10, module: MODULE_NAME,
+        data: { localforage: {}, extensionSettings: null, chatMetadata: {} },
+        shared: {
+            refs: [{ id: 'ref-in', name: 'Incoming' }],
+            folders: [{ id: 'folder-in', name: 'Incoming folder', color: '#d97f3a', order: 0 }],
+            templates: [{ id: 'tpl-in', name: 'Incoming tpl', type: 'instruction', instruction: 'in' }],
+            presets: [{ id: 'preset-in', name: 'Incoming preset' }],
+        },
+    }, { mode: 'merge' });
+
+    assert.deepEqual((await listTemplateRecords()).map(t => t.id).sort(), ['tpl-in', 'tpl-live']);
+    assert.deepEqual((await refsLib.listRefs()).map(r => r.id).sort(), ['ref-in', 'ref-live']);
+    assert.deepEqual((await refsLib.listFolders()).map(f => f.id).sort(), ['folder-in', 'folder-live']);
+    assert.deepEqual((await presetLib.getParamPresetsForExport()).map(p => p.id).sort(), ['preset-in', 'preset-live']);
 });
 
 test('replace removes the current chat binding when the backup has no binding', async () => {

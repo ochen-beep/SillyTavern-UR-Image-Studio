@@ -667,12 +667,29 @@ export async function importUrisData(data, options = {}) {
         try {
             const sharedCarries = section => Object.hasOwn(incomingShared, section);
             const restoredShared = ctx.extensionSettings[MODULE_NAME]?.[IMAGE_CONNECTION_SETTINGS_KEY];
-            const restoredTemplates = cloneExact(restoredShared?.templates);
+            // Live file-store records have no settings copies since the storage
+            // unification; merge must union incoming records with them directly.
+            const mergeLive = (live, incoming, carried = true) => {
+                if (Array.isArray(incoming)) {
+                    return Array.isArray(live) && carried ? mergeById(live, incoming) : incoming;
+                }
+                return carried ? incoming : (Array.isArray(live) ? live : incoming);
+            };
+            const liveTemplates = mode === 'merge' ? await listTemplateRecords() : null;
+            const livePool = mode === 'merge' ? await getRefsForExport() : null;
+            const livePresets = mode === 'merge' ? await getParamPresetsForExport() : null;
+            let restoredTemplates = cloneExact(restoredShared?.templates);
             const restoredPool = {
                 refs: cloneExact(restoredShared?.refs),
                 folders: cloneExact(restoredShared?.folders),
             };
-            const restoredPresets = cloneExact(restoredShared?.presets);
+            let restoredPresets = cloneExact(restoredShared?.presets);
+            if (mode === 'merge') {
+                restoredTemplates = mergeLive(liveTemplates, restoredTemplates);
+                restoredPool.refs = mergeLive(livePool?.refs, restoredPool.refs, sharedCarries('refs'));
+                restoredPool.folders = mergeLive(livePool?.folders, restoredPool.folders, sharedCarries('folders'));
+                restoredPresets = mergeLive(livePresets, restoredPresets, sharedCarries('presets'));
+            }
 
             const templatesStored = Array.isArray(restoredTemplates)
                 ? await replaceTemplateStoreRecords(restoredTemplates)

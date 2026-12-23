@@ -20,7 +20,7 @@ import {
 } from './generation-drafts.js';
 import { buildSceneContextSnapshot } from './scene-context.js';
 import { executeStage1 } from './template-runtime.js';
-import { createChatConfigSnapshot, buildCandidates } from './pipeline-config.js';
+import { createChatConfigSnapshot, resolveChatConfigSnapshot, buildCandidates } from './pipeline-config.js';
 import { playStageSound } from './notify.js';
 import { runStage2ForDraft } from './pipeline-stage2.js';
 import { repo } from './repo.js';
@@ -249,7 +249,7 @@ export async function runStage1ForDraft(input, onStatus = () => {}, signal, opts
  * @returns {Promise<object|null>}
  */
 export async function runFullPipelineForDraft(input, onStatus = () => {}, signal, opts = {}) {
-    const chatConfig = input.chatConfig || createChatConfigSnapshot();
+    const chatConfig = input.chatConfig || await resolveChatConfigSnapshot();
     const runInput = { ...input, chatConfig };
     const force = opts.force === true;
     const isAuto = !force;

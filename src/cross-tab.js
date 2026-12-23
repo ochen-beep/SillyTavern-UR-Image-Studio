@@ -16,10 +16,9 @@ let releaseLock = null;
  * Попытаться взять синглтон-лок расширения. 'acquired' — эта вкладка держит
  * замок; 'busy' — замок у другой вкладки; 'unsupported' — нет Web Locks
  * (Firefox < 96, приватные контексты, Node-тесты) — молча пропускаем.
- * @param {void} [_onBusy] зарезервировано: колбэк на занятый замок
  * @returns {Promise<'acquired'|'busy'|'unsupported'>}
  */
-export async function acquireSingletonLock(_onBusy) {
+export async function acquireSingletonLock() {
     if (typeof navigator === 'undefined' || !navigator.locks?.request) return 'unsupported';
     return new Promise(resolve => {
         let settled = false;

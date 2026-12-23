@@ -1005,6 +1005,68 @@ test('auto Stage 2 resolves refs from the Stage 1 result prompt', async () => {
     }
 });
 
+// Stale persisted route says chat-completions; the explicit dialect pin and
+// current model resolve to openai-images (the live case that failed).
+async function useStaleChatCompletionsRoute() {
+    await setupImageApi();
+    const { updateConnection } = await import('../src/connection-store.js');
+    await updateConnection('img-conn', {
+        model: { id: 'google/gemini-3.1-flash-image-preview', source: 'list' },
+        selectedRoute: {
+            source: 'openai-models',
+            modelId: 'google/gemini-3.1-flash-image-preview',
+            generationContract: 'chat-completions',
+            capabilities: { generate: 'supported', references: 'supported', edit: 'unknown', maxReferences: 5 },
+            transport: { bodyKind: 'json', proxyEligible: true, directCors: 'preferred' },
+        },
+        overrides: { dialect: 'openai-images' },
+    });
+}
+
+test('full pipeline uses the resolved chat route, not a legacy selectedRoute', async () => {
+    await setupTextApi();
+    await useStaleChatCompletionsRoute();
+
+    let requestedUrl = null;
+    const restore = mockServerImageApi((_request, url) => { requestedUrl = String(url); });
+    try {
+        const { runFullPipelineForDraft } = await import('../src/pipeline.js');
+        const entry = await runFullPipelineForDraft({
+            chatId: 'chat-1', msgId: 4, messageText: 'Aria enters.', templateId: null,
+        });
+        assert.ok(entry);
+        assert.match(String(requestedUrl || ''), /\/images\/generations$/);
+    } finally {
+        restore();
+    }
+});
+
+test('Stage 2 resolves the route from the snapshot model when imageRoute is absent', async () => {
+    await useStaleChatCompletionsRoute();
+    let requestedUrl = null;
+    const restore = mockServerImageApi((_request, url) => { requestedUrl = String(url); });
+    try {
+        const { runStage2ForDraft } = await import('../src/pipeline.js');
+        const { updateGenerationDraft } = await import('../src/generation-drafts.js');
+        await updateGenerationDraft('chat-1', 4, 'scene', draft => ({
+            ...draft, prompt: 'scene', promptOrigin: 'manual',
+        }));
+        await runStage2ForDraft({
+            chatId: 'chat-1', msgId: 4, messageText: 'scene', templateId: null,
+            chatConfig: {
+                imageProfileId: 'img-conn', templateId: null,
+                generationDefaults: {
+                    modelId: 'google/gemini-3.1-flash-image-preview',
+                    aspectRatio: null, imageSize: null, quality: null, seed: null,
+                },
+            },
+        });
+        assert.match(String(requestedUrl || ''), /\/images\/generations$/);
+    } finally {
+        restore();
+    }
+});
+
 test('Stage 2 rejects references exceeding the route limit before any provider POST', async () => {
     await setupImageApi();
     const { updateConnection } = await import('../src/connection-store.js');

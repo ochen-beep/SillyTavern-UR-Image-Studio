@@ -15,9 +15,7 @@
  * exist. Before every write settle the store lists again and ADOPTS shards
  * another writer added in the meantime, so a foreign shard is never
  * clobbered. A route that is missing (old tavern) or answers something that
- * is not a list puts the store readonly for the session ('no-file-list');
- * the config field `manifestName` stays accepted but is never written or
- * read as a file.
+ * is not a list puts the store readonly for the session ('no-file-list').
  *
  * Shard rows are ordered by id ASC = logical collection order (oldest first).
  * A gallery shard (`append: 'front'`, mirror is newest-first) stores its
@@ -151,7 +149,6 @@ function parseMonolith(text, version, key) {
 export function createShardedFileStore(config) {
     const {
         label,
-        manifestName,                 // accepted for older callers; no file anymore
         shardPrefix,
         version = 1,
         monolithName = null,
@@ -939,8 +936,6 @@ export function createShardedFileStore(config) {
 
     const store = {
         label,
-        name: manifestName,
-        manifestName,
         shardPrefix,
 
         ready,

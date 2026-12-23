@@ -22,8 +22,6 @@ const toastErrors = [];
 function makeStore(overrides = {}) {
     return createShardedFileStore({
         label: 'tombstone-test',
-        // The config field stays accepted; the store must never write or read it.
-        manifestName: 'uris_tomb_manifest.json',
         shardPrefix: PREFIX,
         version: 1,
         shardTarget: 2,
@@ -67,7 +65,7 @@ test('deleting a record leaves { id, _del } in the shard file; snapshot has no t
     const snap = await store.snapshot();
     assert.deepEqual(snap.map(r => r.id), ['b'], 'snapshot() returns no tombstone');
     assert.equal([...fileServer.serverFiles.keys()].some(n => n.includes('manifest')), false,
-        'the manifest config field is accepted but never written');
+        'no manifest is written');
 });
 
 test('a second store instance over the same prefix does not see the deleted record', async () => {

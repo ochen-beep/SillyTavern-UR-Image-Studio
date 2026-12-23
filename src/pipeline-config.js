@@ -40,33 +40,36 @@ export function createChatConfigSnapshot() {
     };
 }
 
+/**
+ * Resolve the dispatchable route for a connection with effective defaults.
+ * Falls back to the persisted selectedRoute when no dispatch plan is available.
+ */
+export function resolveConnectionRoute(connection, generationDefaults = {}) {
+    const detectedModels = Array.isArray(connection?.detected?.modelIds) ? connection.detected.modelIds : [];
+    const modelId = generationDefaults?.modelId;
+    const validOverride = modelId && (!detectedModels.length || detectedModels.includes(modelId));
+    if (validOverride && connection) {
+        assertImageModelEligible(connection, modelId);
+    }
+    const selectedModel = validOverride && connection
+        ? { ...connection, model: { ...(connection.model || {}), id: modelId, source: 'list' } }
+        : connection;
+    const plan = selectedModel ? resolveDispatchPlan(selectedModel) : null;
+    return plan?.route
+        || (connection?.selectedRoute?.generationContract ? structuredClone(connection.selectedRoute) : null);
+}
+
 /** Capture the current chat's schema-v5 config and the resolved image route. */
 export async function resolveChatConfigSnapshot() {
     const binding = await loadChatConfig();
     const config = binding.config;
     const connection = config.imageProfileId ? await getConnection(config.imageProfileId) : null;
     const generationDefaults = effectiveGenerationDefaults(config.generationDefaults || {});
-    const detectedModels = Array.isArray(connection?.detected?.modelIds) ? connection.detected.modelIds : [];
-    const validOverride = generationDefaults.modelId
-        && (!detectedModels.length || detectedModels.includes(generationDefaults.modelId));
-    if (validOverride && connection) {
-        assertImageModelEligible(connection, generationDefaults.modelId);
-    }
-    const selectedModel = validOverride && connection
-        ? { ...connection, model: { ...(connection.model || {}), id: generationDefaults.modelId, source: 'list' } }
-        : connection;
-    // Snapshot the fully synthesized route (dialect resolved from model family
-    // × evidence × overrides) so an enqueued generation keeps speaking the
-    // dialect it started with even if the connection is edited mid-flight.
-    // Legacy records without a model fall back to their persisted route.
-    const plan = selectedModel ? resolveDispatchPlan(selectedModel) : null;
-    const route = plan?.route
-        || (connection?.selectedRoute?.generationContract ? structuredClone(connection.selectedRoute) : null);
     return {
         imageProfileId: config.imageProfileId ?? null,
         templateId: config.templateId ?? null,
         generationDefaults,
-        imageRoute: route,
+        imageRoute: resolveConnectionRoute(connection, generationDefaults),
     };
 }
 
