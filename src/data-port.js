@@ -7,7 +7,8 @@
  *
  * SECURITY:
  * - The literal `LF_API_KEY` key and the `IMAGE_CONNECTION_KEY_PREFIX` image-key namespace never enter exports or imports.
- * - Gallery (uris_gallery_*) is not transferred.
+ * - Gallery cards (uris_gallery_*) travel in shared.galleryCards since backup v10;
+ *   the image FILES themselves stay on the source installation.
  * - Nested secret fields are recursively stripped.
  */
 import {
