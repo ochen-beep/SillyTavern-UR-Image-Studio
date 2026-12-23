@@ -38,21 +38,19 @@ import { resolveConnection, listImageConnections } from './connections.js';
 import { resolveDispatchPlan } from './dispatch-plan.js';
 import { generateImageRequest } from './image-api.js';
 import { recordDiagnosticEvent } from './diagnostic-events.js';
-import { listTemplates, getTemplate, classifyTemplate } from './prompt-templates.js';
 import { executeStage1, resolveSTMacros } from './template-runtime.js';
 import { buildSceneContextSnapshot, resolvePromptReferenceContext } from './scene-context.js';
 import { imageToDataUrl } from './references.js';
 import { composeReferencePrompt } from './reference-binding.js';
 import { generatePromptText } from './text-api.js';
-import { listRefs, withPinnedRefs } from './refs-library.js';
 import { enqueueAutoLane, enqueueBridgeTextLane } from './autolane.js';
 import { parseInline } from './inline/grammar.js';
 import { buildAliasIndex, resolveProfile, sanitizeTriggerList, buildInlinePrompt, DEFAULT_TRIGGERS } from './inline/triggers.js';
-import { listCards, removeCard as removeGalleryCard } from './gallery-index.js';
 import { listPendingBrowserRequests } from './browser-image-recovery.js';
 import { classifyOutcome } from './capability-observer.js';
 import { supportedImageSizesFor } from './image-model-capabilities.js';
 import { noteQueued, noteRunning, noteFinished, laneFromSource } from './ui/queue-log.js';
+import { repo } from './repo.js';
 
 /** Public contract version. Increment on breaking changes to the surface below. */
 export const BRIDGE_API_VERSION = 1;
@@ -511,7 +509,7 @@ async function generateOnce(caller, requestId, norm, controller, onStatus) {
         const descriptionEntries = [];
         for (const ref of norm.references) {
             if (ref.refId) {
-                const poolRef = (await listRefs()).find(r => r.id === ref.refId);
+                const poolRef = (await repo.refs.list()).find(r => r.id === ref.refId);
                 if (!poolRef) throw bridgeError('REF_NOT_FOUND', `Reference "${ref.refId}" was not found in the URIS pool`);
                 const dataUrl = await imageToDataUrl(poolRef.imagePath);
                 if (!dataUrl) throw bridgeError('REF_UNAVAILABLE', `Reference "${poolRef.name}" image could not be loaded`);
@@ -528,7 +526,7 @@ async function generateOnce(caller, requestId, norm, controller, onStatus) {
             const resolution = await resolvePromptReferenceContext({
                 prompt: basePrompt,
                 candidates,
-                corrections: await withPinnedRefs({ includedIds: [], excludedIds: [], revision: 0 }),
+                corrections: await repo.refs.withPinned({ includedIds: [], excludedIds: [], revision: 0 }),
             });
             for (const r of resolution.stage2Refs || []) {
                 if (r.bindingMode === 'description') {
@@ -766,11 +764,11 @@ async function listBridgeTemplates() {
     if (!isGenerationAllowed()) {
         throw bridgeError(isBridgeActive() ? 'EXT_DISABLED' : 'NOT_READY', 'URIS bridge is not accepting requests (extension disabled or not initialized)');
     }
-    const templates = await listTemplates();
+    const templates = await repo.templates.list();
     return templates.map(t => ({
         id: t.id,
         name: t.name || t.id,
-        type: String(classifyTemplate(t) || 'custom'),
+        type: String(repo.templates.classify(t) || 'custom'),
     }));
 }
 
@@ -779,7 +777,7 @@ async function listBridgeRefs() {
     if (!isGenerationAllowed()) {
         throw bridgeError(isBridgeActive() ? 'EXT_DISABLED' : 'NOT_READY', 'URIS bridge is not accepting requests (extension disabled or not initialized)');
     }
-    const refs = await listRefs();
+    const refs = await repo.refs.list();
     return refs.map(ref => ({
         id: ref.id,
         name: ref.name,
@@ -877,7 +875,7 @@ async function buildPromptOnce(caller, requestId, parsed, controller, onStatus) 
         const messageText = expandMacros === false ? text : resolveSTMacros(text);
         let template = null;
         if (templateId) {
-            template = await getTemplate(templateId);
+            template = await repo.templates.get(templateId);
             if (!template) throw bridgeError('NOT_FOUND', `Template "${templateId}" was not found`);
             // Fail BEFORE the paid text-LLM call: an empty-body instruction
             // template would otherwise surface as an un-coded runtime error
@@ -967,7 +965,7 @@ async function listGallery(query = {}) {
         throw bridgeError(isBridgeActive() ? 'EXT_DISABLED' : 'NOT_READY', 'URIS bridge is not accepting requests (extension disabled or not initialized)');
     }
     const { caller, limit, offset, includeHidden } = normalizeGalleryQuery(query);
-    const all = await listCards({ reconcile: false });
+    const all = await repo.cards.list({ reconcile: false });
     const filtered = [];
     for (const card of all) {
         const summary = sanitizeBridgeCard(card);
@@ -989,7 +987,7 @@ async function getCard(cardId) {
     }
     const id = typeof cardId === 'string' && cardId.trim() ? cardId.trim() : null;
     if (!id) throw bridgeError('INVALID_PARAMS', 'getCard(cardId): cardId is required');
-    const all = await listCards({ reconcile: false });
+    const all = await repo.cards.list({ reconcile: false });
     const card = all.find(item => item?.id === id);
     if (!card) throw bridgeError('NOT_FOUND', `Gallery card "${id}" was not found`);
     return sanitizeBridgeCard(card);
@@ -1012,14 +1010,14 @@ async function removeCard(cardId, opts = {}) {
     }
     const id = typeof cardId === 'string' && cardId.trim() ? cardId.trim() : null;
     if (!id) throw bridgeError('INVALID_PARAMS', 'removeCard(cardId): cardId is required');
-    const all = await listCards({ reconcile: false });
+    const all = await repo.cards.list({ reconcile: false });
     const card = all.find(item => item?.id === id);
     if (!card) throw bridgeError('NOT_FOUND', `Gallery card "${id}" was not found`);
     const owner = bridgeCallerFromRequestId(card?.provenance?.requestId);
     if (owner !== caller) {
         throw bridgeError('CARD_NOT_OWNED', `Card "${id}" belongs to ${owner ? `"${owner}"` : 'a manual generation'}, not to "${caller}"`);
     }
-    const removed = await removeGalleryCard(id);
+    const removed = await repo.cards.delete(id);
     if (removed) emitBridge('gallery:removed', { caller, cardId: id });
     return removed;
 }

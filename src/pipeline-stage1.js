@@ -11,7 +11,6 @@ import { randomToken } from './random.js';
 import { applyStage1Budget, buildStage1ContextParts, stage1BudgetChars } from './stage1-context.js';
 import { recordDiagnosticEvent, hashDiagnosticId } from './diagnostic-events.js';
 import { generatePromptText } from './text-api.js';
-import { getTemplate } from './prompt-templates.js';
 import {
     getGenerationDraft,
     updateGenerationDraft,
@@ -24,6 +23,7 @@ import { executeStage1 } from './template-runtime.js';
 import { createChatConfigSnapshot, buildCandidates } from './pipeline-config.js';
 import { playStageSound } from './notify.js';
 import { runStage2ForDraft } from './pipeline-stage2.js';
+import { repo } from './repo.js';
 
 // Automatic callbacks are keyed by immutable source identity so duplicate
 // SillyTavern completion events cannot create duplicate paid generations.
@@ -142,7 +142,7 @@ export async function runStage1ForDraft(input, onStatus = () => {}, signal, opts
 
         // Null id must not touch the template store (store-less environments
         // hang on the probe) — keep the cheap null path at the call site.
-        const template = effectiveTemplateId ? await getTemplate(effectiveTemplateId) : null;
+        const template = effectiveTemplateId ? await repo.templates.get(effectiveTemplateId) : null;
         throwIfAborted();
 
         // Опциональный контекст Stage 1 (персона/карточка/лорбук/история):

@@ -8,8 +8,8 @@
  */
 
 import { LF_GENERATION_DRAFT_PREFIX } from './core.js';
-import { STUDIO_CHAT_ID } from './studio-scope.js';
 import { serialize } from './serialize.js';
+import { repo } from './repo.js';
 
 /**
  * Run `fn` serialized by draft key. Concurrent calls for the same key queue
@@ -198,7 +198,7 @@ export async function getGenerationDraft(chatId, msgId, messageText) {
     // The studio's scene text is an editable input, not an immutable source
     // message: a changed text must not discard the draft — the built prompt is
     // the source of truth, and the current text itself lives in draft.sceneText.
-    const textStable = chatId === STUDIO_CHAT_ID
+    const textStable = chatId === repo.studio.CHAT_ID
         || (existing && existing.messageHash === hashMessage(messageText));
     if (existing && textStable && hasCurrentTemplateSelection) {
         return deepFreezeSnapshot(withLiveParams(chatId, msgId, messageText, existing));
@@ -396,14 +396,14 @@ export function noteLiveGenerationParams(chatId, msgId, messageText, params) {
     // Хэш-гейт не даёт значения утечь на пересозданный черновик другого поста
     // с тем же (chat, msgId); текст студии редактируемый и не хэшируется — там
     // черновик к тексту не привязан.
-    next.messageHash = chatId === STUDIO_CHAT_ID ? null : hashMessage(messageText);
+    next.messageHash = chatId === repo.studio.CHAT_ID ? null : hashMessage(messageText);
     liveParamsOverlay.set(key, next);
 }
 
 function liveParamsFor(chatId, msgId, messageText) {
     const overlay = liveParamsOverlay.get(generationDraftKey(chatId, msgId));
     if (!overlay) return null;
-    if (chatId !== STUDIO_CHAT_ID && overlay.messageHash !== hashMessage(messageText)) return null;
+    if (chatId !== repo.studio.CHAT_ID && overlay.messageHash !== hashMessage(messageText)) return null;
     const params = {};
     for (const field of LIVE_PARAM_FIELDS) {
         if (typeof overlay[field] === 'string' && overlay[field]) params[field] = overlay[field];

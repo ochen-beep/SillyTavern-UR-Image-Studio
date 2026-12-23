@@ -10,11 +10,9 @@ import { guardDuplicateSubmission } from './submit-guard.js';
 import { navigatePosts, getPostInfo, setFilter, setCurrentMsgId, getLastPostIndex } from '../post-navigator.js';
 import { runStage1ForDraft, enqueueGeneration, createQueueItem, buildCandidates } from '../pipeline.js';
 import { getGenerationDraft, updateGenerationDraft, resolveDraftTemplateId, noteLiveGenerationParams, getLiveGenerationParams } from '../generation-drafts.js';
-import { listTemplates, getTemplate } from '../prompt-templates.js';
 import { resolveSTMacros } from '../template-runtime.js';
 import { patchChatConfig, loadChatConfig } from '../chat-binding.js';
 import { getActiveTab, refreshActive } from './tabs.js';
-import { getRefSync } from '../refs-library.js';
 import { showSingleImage } from './lightbox.js';
 import { editTextModal } from './text-editor.js';
 import { resolveChatConfigSnapshot, resolveStage1ChatConfigSnapshot } from '../pipeline-config.js';
@@ -26,7 +24,6 @@ import {
 } from '../dispatch-plan.js';
 import { matchCatalogModel } from '../model-catalog.js';
 import { reportFailure, URIS_SCOPES } from '../error-pool.js';
-import { isStudioActive, STUDIO_CHAT_ID, STUDIO_MSG_ID } from '../studio-scope.js';
 
 import { activeScope, setGenerateRoot, getGenerateRoot } from './tab-generate-scope.js';
 import {
@@ -57,6 +54,7 @@ import {
     getSnapshotReferencePolicy,
 } from './tab-generate-refs.js';
 import { setCancelState, syncCancelState, bindAbortUI, unbindAbortUI } from './generation-lifecycle-ui.js';
+import { repo } from '../repo.js';
 
 // Barrel: the pure view layer moved to tab-generate-markup.js; keep every
 // former export importable from this module for consumers and tests.
@@ -232,9 +230,9 @@ export async function render(root) {
     const renderEpoch = root.__urisRenderEpoch;
     const isCurrent = () => root.__urisRenderEpoch === renderEpoch && root.__urisTabId === 'generate';
     const ctx = getCtx();
-    const studio = isStudioActive();
-    const chatId = studio ? STUDIO_CHAT_ID : ctx.chatId;
-    const msgId = studio ? STUDIO_MSG_ID : state.currentMsgId;
+    const studio = repo.studio.isActive();
+    const chatId = studio ? repo.studio.CHAT_ID : ctx.chatId;
+    const msgId = studio ? repo.studio.MSG_ID : state.currentMsgId;
 
     // Guard: if no chat is open or no valid msgId exists (e.g., initialization
     // before CHAT_CHANGED), render the empty state instead of calling
@@ -273,7 +271,7 @@ export async function render(root) {
     const snapshot = effectiveDraft.stage1?.contextSnapshot || null;
     const referenceResolution = await resolveDraftPromptReferences(chatId, effectiveDraft);
     if (!isCurrent()) return;
-    const templates = await listTemplates();
+    const templates = await repo.templates.list();
     if (!isCurrent()) return;
     const vm = buildGenerateViewModel({
         draft: effectiveDraft,
@@ -430,7 +428,7 @@ export function bindGenerate(root) {
                     ...d,
                     sceneText: value,
                 }));
-                if (isStudioActive()) {
+                if (repo.studio.isActive()) {
                     const resolution = await resolveDraftPromptReferences(scope.chatId, savedDraft);
                     renderMatchedKeywords(root, undefined, resolution);
                     await renderLivePreview(root, resolution);
@@ -499,7 +497,7 @@ export function bindGenerate(root) {
             toastr?.warning('Шаблон не выбран — выберите шаблон в списке «Шаблон»');
             return;
         }
-        const template = await getTemplate(templateId);
+        const template = await repo.templates.get(templateId);
         if (!template) {
             toastr?.warning('Шаблон не найден — обновите список на вкладке «Шаблоны»');
             return;
@@ -526,7 +524,7 @@ export function bindGenerate(root) {
             const img = chip?.querySelector('img');
             const src = img?.getAttribute('src');
             if (chip && src) {
-                const ref = getRefSync(chip.dataset.refId);
+                const ref = repo.refs.getSync(chip.dataset.refId);
                 if (ref?.imagePath) {
                     showSingleImage({
                         src: ref.imagePath,

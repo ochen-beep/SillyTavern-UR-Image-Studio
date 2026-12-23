@@ -5,10 +5,6 @@
  * pool-grid delegation, the reference editor and the folder action menu.
  */
 import { escapeHtml, debounce, showConfirmModal, showInputModal } from '../core.js';
-import {
-    listRefs, getRef, deleteRef, cloneRef, createFolder, listFolders,
-    getFolderPrefs, filterRefsByFolder, filterRefsByFolderTree, folderChildFolders, folderChildrenMap,
-} from '../refs-library.js';
 import { refreshActive } from './tabs.js';
 import { openFolderSheet, orderSidebarFolders } from './folder-picker.js';
 import { openCardActionMenu, bindCardContextMenu } from './card-action-menu.js';
@@ -19,6 +15,7 @@ import {
     refsView, refsForActiveFilter, filterRefsBySearch, poolTileHtml,
     REFS_SEARCH_DEBOUNCE_MS, bindPoolGridDelegation,
 } from './refs-view-shared.js';
+import { repo } from '../repo.js';
 
 // ── Mobile stack ──
 let _mobileScreen = 'folders';  // 'folders' | 'group' | 'grid' | 'card'
@@ -72,10 +69,10 @@ export function mobileFolderCollageHtml(refs) {
 async function _renderMobileFolders(root) {
     const host = root.querySelector('#urisMobileScreen');
     if (!host) return;
-    const [folders, refs] = await Promise.all([listFolders(), listRefs()]);
-    const prefs = getFolderPrefs();
-    const countById = new Map(folders.map(f => [f.id, filterRefsByFolder(refs, f.id).length]));
-    const kidsMap = folderChildrenMap(folders);
+    const [folders, refs] = await Promise.all([repo.refFolders.list(), repo.refs.list()]);
+    const prefs = repo.refFolders.preferences.get();
+    const countById = new Map(folders.map(f => [f.id, repo.refFolders.filter.refs(refs, f.id).length]));
+    const kidsMap = repo.refFolders.tree.childrenMap(folders);
     const previewCollage = rs => mobileFolderCollageHtml(rs);
     host.innerHTML = `
         <div class="uris-mobile-toolbar">
@@ -101,10 +98,10 @@ async function _renderMobileFolders(root) {
             folders.filter(f => !f.parentId),
             { pinnedIds: prefs.pinned, sort: prefs.sort, countById });
         if (query) ordered = filterFolders(ordered, query);
-        const noFolder = filterRefsByFolder(refs, 'none');
+        const noFolder = repo.refFolders.filter.refs(refs, 'none');
         const rowHtml = (f) => {
             const isGroup = (kidsMap.get(f.id) || []).length > 0;
-            const subtreeRefs = isGroup ? filterRefsByFolderTree(refs, folders, f.id) : filterRefsByFolder(refs, f.id);
+            const subtreeRefs = isGroup ? repo.refFolders.filter.tree(refs, folders, f.id) : repo.refFolders.filter.refs(refs, f.id);
             const count = isGroup ? subtreeRefs.length : (countById.get(f.id) || 0);
             return `<button class="uris-mobile-folder-item" data-folder="${escapeHtml(f.id)}" data-group="${isGroup ? '1' : ''}">
                 ${isGroup ? '<span class="uris-mobile-folder-icon">▸</span>' : ''}
@@ -163,7 +160,7 @@ async function _renderMobileFolders(root) {
     host.querySelector('.uris-mobile-add-folder')?.addEventListener('click', async () => {
         const name = await showInputModal('Имя папки:', 'Новая папка');
         if (!name) return;
-        await createFolder(name);
+        await repo.refFolders.put(name);
         renderMobileAll(root);
     });
     _bindMobileAddRef(host, root);
@@ -176,13 +173,13 @@ async function _renderMobileFolders(root) {
 async function _renderMobileGroup(root) {
     const host = root.querySelector('#urisMobileScreen');
     if (!host || !_mobileGroupId) { _mobileScreen = 'folders'; return renderMobileAll(root); }
-    const [folders, refs] = await Promise.all([listFolders(), listRefs()]);
+    const [folders, refs] = await Promise.all([repo.refFolders.list(), repo.refs.list()]);
     const group = folders.find(f => f.id === _mobileGroupId);
     if (!group) { _mobileGroupId = null; _mobileScreen = 'folders'; return renderMobileAll(root); }
-    const prefs = getFolderPrefs();
-    const countById = new Map(folders.map(f => [f.id, filterRefsByFolder(refs, f.id).length]));
-    const kids = orderSidebarFolders(folderChildFolders(folders, group.id), { pinnedIds: prefs.pinned, sort: prefs.sort, countById });
-    const treeRefs = filterRefsByFolderTree(refs, folders, group.id);
+    const prefs = repo.refFolders.preferences.get();
+    const countById = new Map(folders.map(f => [f.id, repo.refFolders.filter.refs(refs, f.id).length]));
+    const kids = orderSidebarFolders(repo.refFolders.tree.childFolders(folders, group.id), { pinnedIds: prefs.pinned, sort: prefs.sort, countById });
+    const treeRefs = repo.refFolders.filter.tree(refs, folders, group.id);
     host.innerHTML = `
         <div class="uris-mobile-toolbar">
             <button class="uris-mobile-back" title="Назад" aria-label="Назад">‹</button>
@@ -201,7 +198,7 @@ async function _renderMobileGroup(root) {
             <span class="uris-mobile-folder-arrow">›</span>
         </button>
         ${kids.map(f => {
-            const inFolder = filterRefsByFolder(refs, f.id);
+            const inFolder = repo.refFolders.filter.refs(refs, f.id);
             return `<button class="uris-mobile-folder-item" data-folder="${escapeHtml(f.id)}">
                 <span class="uris-folder-dot" style="background:${escapeHtml(f.color)}"></span>
                 <span class="uris-mobile-folder-name">${escapeHtml(f.name)}</span>
@@ -231,7 +228,7 @@ async function _renderMobileGroup(root) {
 async function _renderMobileGrid(root) {
     const host = root.querySelector('#urisMobileScreen');
     if (!host) return;
-    const [folders, refs] = await Promise.all([listFolders(), listRefs()]);
+    const [folders, refs] = await Promise.all([repo.refFolders.list(), repo.refs.list()]);
     const foldersById = new Map(folders.map(f => [f.id, f]));
     const filtered = refsForActiveFilter(refs, folders);
     const searched = filterRefsBySearch(filtered, refsView.mobileSearchQuery);
@@ -282,12 +279,12 @@ async function _renderMobileGrid(root) {
                     renderMobileAll(root);
                 } },
                 { id: 'clone', icon: 'fa-clone', label: 'Клонировать', onSelect: async () => {
-                    await cloneRef(ref);
+                    await repo.refs.clone(ref);
                     renderMobileAll(root);
                 } },
                 { id: 'del', icon: 'fa-trash', label: 'Удалить…', danger: true, onSelect: async () => {
                     if (!(await showConfirmModal(`Удалить референс «${ref.name || 'Без названия'}»?`))) return;
-                    await deleteRef(ref.id);
+                    await repo.refs.delete(ref.id);
                     renderMobileAll(root);
                 } },
             ],
@@ -324,13 +321,13 @@ async function _renderMobileGrid(root) {
  */
 function openFolderSwitcher(root) {
     void (async () => {
-        const [folders, refs] = await Promise.all([listFolders(), listRefs()]);
-        const prefs = getFolderPrefs();
-        const countById = new Map(folders.map(f => [f.id, filterRefsByFolder(refs, f.id).length]));
+        const [folders, refs] = await Promise.all([repo.refFolders.list(), repo.refs.list()]);
+        const prefs = repo.refFolders.preferences.get();
+        const countById = new Map(folders.map(f => [f.id, repo.refFolders.filter.refs(refs, f.id).length]));
         const ordered = orderSidebarFolders(folders, { pinnedIds: prefs.pinned, sort: prefs.sort, countById });
         const entries = [
             { id: 'all', name: `Все референсы · ${refs.length}`, color: '' },
-            { id: 'none', name: `Без папки · ${filterRefsByFolder(refs, 'none').length}`, color: '' },
+            { id: 'none', name: `Без папки · ${repo.refFolders.filter.refs(refs, 'none').length}`, color: '' },
             ...ordered.map(f => ({ ...f, name: `${f.name} · ${countById.get(f.id) || 0}` })),
         ];
         openFolderSheet({
@@ -349,9 +346,9 @@ function openFolderSwitcher(root) {
 async function _renderMobileCard(root) {
     const host = root.querySelector('#urisMobileScreen');
     if (!host || !refsView.editingRefId) return;
-    const ref = await getRef(refsView.editingRefId);
+    const ref = await repo.refs.get(refsView.editingRefId);
     if (!ref) { refsView.editingRefId = null; _mobileScreen = 'grid'; return renderMobileAll(root); }
-    const folders = await listFolders();
+    const folders = await repo.refFolders.list();
     host.innerHTML = `
         <div class="uris-mobile-toolbar">
             <button class="uris-mobile-back" title="Назад" aria-label="Назад">‹</button>

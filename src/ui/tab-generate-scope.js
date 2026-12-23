@@ -6,7 +6,7 @@
  * and lifecycle modules can share it without a cycle through the tab itself.
  */
 import { state, getCtx } from '../core.js';
-import { isStudioActive, STUDIO_CHAT_ID, STUDIO_MSG_ID } from '../studio-scope.js';
+import { repo } from '../repo.js';
 
 // Module-level ref to the Generate tab root, so the singleton abort-UI listeners
 // (bindAbortUI) can refresh the in-flight "Остановить" button and queue status
@@ -27,9 +27,9 @@ export function getGenerateRoot() { return _generateRoot; }
  * @param {HTMLElement} [root]
  */
 export function activeScope(root) {
-    if (isStudioActive()) {
+    if (repo.studio.isActive()) {
         const sceneText = root?.querySelector('#urisScene')?.value || '';
-        return { studio: true, chatId: STUDIO_CHAT_ID, msgId: STUDIO_MSG_ID, messageText: sceneText };
+        return { studio: true, chatId: repo.studio.CHAT_ID, msgId: repo.studio.MSG_ID, messageText: sceneText };
     }
     const ctx = getCtx();
     const msgId = state.currentMsgId;

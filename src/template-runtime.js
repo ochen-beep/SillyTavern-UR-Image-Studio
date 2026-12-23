@@ -2,8 +2,8 @@
 /**
  * Stage 1 template runtime for base and instruction templates.
  */
-import { classifyTemplate } from './prompt-templates.js';
 import { getCtx, sanitizePrompt } from './core.js';
+import { repo } from './repo.js';
 
 /**
  * Expand SillyTavern macros without depending on the removed v3 prompt builder.
@@ -68,7 +68,7 @@ Technical execution: Authentic traditional oil painting texture across the entir
  * @returns {{templateType:'base'|'instruction',system:string,user:string}}
  */
 export function buildStage1Messages({ template, messageText, snapshot, macroResolver }) {
-    const templateType = classifyTemplate(template);
+    const templateType = repo.templates.classify(template);
     const expand = typeof macroResolver === 'function' ? macroResolver : resolveSTMacros;
     const contextBlock = buildContextBlock(snapshot);
     const sceneText = String(messageText || '');

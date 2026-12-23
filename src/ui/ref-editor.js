@@ -6,9 +6,6 @@
  * opts callbacks; onDeleted lets the mobile stack reset its nav state.
  */
 import { escapeHtml, showConfirmModal } from '../core.js';
-import {
-    updateRef, deleteRef, createFolder, cloneRef, persistPoolOrThrow, releaseRefImage,
-} from '../refs-library.js';
 import { reportFailure, URIS_SCOPES } from '../error-pool.js';
 import { refreshActive } from './tabs.js';
 import { showSingleImage } from './lightbox.js';
@@ -17,6 +14,7 @@ import { createFolderField } from './folder-picker.js';
 import { openCropDialog } from './crop-dialog.js';
 import { ingestReferenceImage } from '../references.js';
 import { refsView } from './refs-view-shared.js';
+import { repo } from '../repo.js';
 
 /**
  * Editor body markup shared by the desktop overlay and the mobile card screen.
@@ -79,7 +77,7 @@ export function bindEditorBody(root, host, ref, folders, opts = {}) {
     // and image replace persist immediately in their own handlers. There is no
     // explicit "Save" button — saves are silent, like templates/connections.
     const saveBasic = async () => {
-        await updateRef(ref.id, {
+        await repo.refs.patch(ref.id, {
             name: nameInput.value,
             aliases: aliasesInput.value,
             description: descInput.value,
@@ -109,9 +107,9 @@ export function bindEditorBody(root, host, ref, folders, opts = {}) {
         const field = createFolderField({
             folders,
             selected: ref.folders || [],
-            onCreate: (name) => createFolder(name),
+            onCreate: (name) => repo.refFolders.put(name),
             onChange: async (ids) => {
-                await updateRef(ref.id, { folders: ids });
+                await repo.refs.patch(ref.id, { folders: ids });
                 opts.onFolderChange?.();
             },
         });
@@ -134,12 +132,12 @@ export function bindEditorBody(root, host, ref, folders, opts = {}) {
             // ссылки на файл — владеет им одна запись пула.
             const optimized = await ingestReferenceImage(crop.blob, `ref_${ref.id}_${Date.now()}`);
             try {
-                await updateRef(ref.id, { imagePath: optimized.imagePath, ...optimized.metadata });
-                await persistPoolOrThrow('обрезать');
+                await repo.refs.patch(ref.id, { imagePath: optimized.imagePath, ...optimized.metadata });
+                await repo.refs.persist('обрезать');
             } catch (mutationError) {
                 throw new Error(`${mutationError.message}; orphaned upload: ${optimized.imagePath}`);
             }
-            releaseRefImage(oldImage);
+            repo.refs.releaseImage(oldImage);
             const img = host.querySelector('.uris-editor-preview');
             if (img) img.src = optimized.imagePath;
         } catch (err) {
@@ -157,12 +155,12 @@ export function bindEditorBody(root, host, ref, folders, opts = {}) {
             if (!crop) return;
             const optimized = await ingestReferenceImage(crop.blob || file, `ref_${ref.id}_${Date.now()}`);
             try {
-                await updateRef(ref.id, { imagePath: optimized.imagePath, ...optimized.metadata });
-                await persistPoolOrThrow('заменить');
+                await repo.refs.patch(ref.id, { imagePath: optimized.imagePath, ...optimized.metadata });
+                await repo.refs.persist('заменить');
             } catch (mutationError) {
                 throw new Error(`${mutationError.message}; orphaned upload: ${optimized.imagePath}`);
             }
-            releaseRefImage(oldImage);
+            repo.refs.releaseImage(oldImage);
             const img = host.querySelector('.uris-editor-preview');
             if (img) img.src = optimized.imagePath;
         } catch (err) {
@@ -177,7 +175,7 @@ export function bindEditorBody(root, host, ref, folders, opts = {}) {
     // он мог бы уехать за экран, а переименовать его нужно сейчас.
     host.querySelector('.uris-ed-clone')?.addEventListener('click', async () => {
         try {
-            const clone = await cloneRef(ref);
+            const clone = await repo.refs.clone(ref);
             toastr?.success('Клонирован: ' + clone.name);
             refsView.editingRefId = clone.id;
             await opts.onCloned?.();
@@ -188,7 +186,7 @@ export function bindEditorBody(root, host, ref, folders, opts = {}) {
 
     host.querySelector('.uris-ed-del')?.addEventListener('click', async () => {
         if (await showConfirmModal('Удалить референс из пула?')) {
-            await deleteRef(ref.id);
+            await repo.refs.delete(ref.id);
             refsView.editingRefId = null;
             opts.onDeleted?.();
             refreshActive();

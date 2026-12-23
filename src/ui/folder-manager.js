@@ -14,12 +14,9 @@
  * mergeFolders (refs keep their records, only folders[] ids are rewritten).
  */
 import { escapeHtml, showConfirmModal } from '../core.js';
-import {
-    listFolders, listRefs, updateFolder, deleteFolder, mergeFolders,
-    FOLDER_COLOR_PALETTE, filterRefsByFolder,
-} from '../refs-library.js';
 import { filterFolders } from './folder-picker.js';
 import { lockBodyScroll, unlockBodyScroll } from './window.js';
+import { repo } from '../repo.js';
 
 /**
  * Open the manager dialog.
@@ -82,16 +79,16 @@ export function showFolderManager({ onChanged } = {}) {
     const bulkDel = overlay.querySelector('.uris-fm-bulk-del');
     const queryEl = overlay.querySelector('.uris-fm-query');
 
-    const countOf = (id) => filterRefsByFolder(refs, id).length;
+    const countOf = (id) => repo.refFolders.filter.refs(refs, id).length;
     const visibleFolders = () => filterFolders(folders, query);
     const nextColor = (color) => {
-        const index = FOLDER_COLOR_PALETTE.indexOf(color);
-        return FOLDER_COLOR_PALETTE[(index + 1) % FOLDER_COLOR_PALETTE.length];
+        const index = repo.refFolders.palette.indexOf(color);
+        return repo.refFolders.palette[(index + 1) % repo.refFolders.palette.length];
     };
 
     async function mutate(fn) {
         await fn();
-        [folders, refs] = await Promise.all([listFolders(), listRefs()]);
+        [folders, refs] = await Promise.all([repo.refFolders.list(), repo.refs.list()]);
         renderRows();
         onChanged?.();
     }
@@ -156,11 +153,11 @@ export function showFolderManager({ onChanged } = {}) {
         listEl.querySelectorAll('.uris-fm-swatch').forEach(btn => {
             btn.addEventListener('click', () => {
                 const folder = folders.find(item => item.id === btn.dataset.id);
-                if (folder) return mutate(() => updateFolder(folder.id, { color: nextColor(folder.color) }));
+                if (folder) return mutate(() => repo.refFolders.patch(folder.id, { color: nextColor(folder.color) }));
             });
         });
         listEl.querySelectorAll('.uris-fm-name').forEach(input => {
-            input.addEventListener('change', () => mutate(() => updateFolder(input.dataset.id, { name: input.value })));
+            input.addEventListener('change', () => mutate(() => repo.refFolders.patch(input.dataset.id, { name: input.value })));
         });
         listEl.querySelectorAll('.uris-fm-merge').forEach(selectEl => {
             selectEl.addEventListener('change', async () => {
@@ -176,7 +173,7 @@ export function showFolderManager({ onChanged } = {}) {
                     `Перенести референсы из «${source.name}» в «${target.name}» и удалить «${source.name}»?` +
                     (moved ? `\n\nРеференсов к переносу: ${moved}.` : '\n\nПапка пуста — просто удалится.')
                 )) return;
-                await mutate(() => mergeFolders(sourceId, targetId));
+                await mutate(() => repo.refFolders.merge(sourceId, targetId));
             });
         });
         listEl.querySelectorAll('.uris-fm-del').forEach(btn => {
@@ -190,7 +187,7 @@ export function showFolderManager({ onChanged } = {}) {
                     (countOf(folder.id) ? '\n\nРеференсы останутся, но выпадут из этой папки.' : '')
                 )) return;
                 selected.delete(folder.id);
-                await mutate(() => deleteFolder(folder.id));
+                await mutate(() => repo.refFolders.delete(folder.id));
             });
         });
     }
@@ -207,7 +204,7 @@ export function showFolderManager({ onChanged } = {}) {
             if (!await showConfirmModal(
                 `Перенести референсы из выбранных папок (${sources.length}) в «${target.name}» и удалить эти папки?\n\n${names.join(', ')}`
             )) { bulkTarget.value = ''; return; }
-            await mutate(() => Promise.all(sources.map(sourceId => mergeFolders(sourceId, targetId))));
+            await mutate(() => Promise.all(sources.map(sourceId => repo.refFolders.merge(sourceId, targetId))));
             selected.clear();
             renderBulkbar();
         });
@@ -222,7 +219,7 @@ export function showFolderManager({ onChanged } = {}) {
             )) return;
             const ids = [...selected];
             selected.clear();
-            await mutate(() => Promise.all(ids.map(id => deleteFolder(id))));
+            await mutate(() => Promise.all(ids.map(id => repo.refFolders.delete(id))));
         });
     };
 
@@ -232,7 +229,7 @@ export function showFolderManager({ onChanged } = {}) {
     });
 
     void (async () => {
-        [folders, refs] = await Promise.all([listFolders(), listRefs()]);
+        [folders, refs] = await Promise.all([repo.refFolders.list(), repo.refs.list()]);
         renderRows();
         bindBulk();
     })();

@@ -8,7 +8,6 @@
  */
 import { state, getCtx, trace, warn, emitWindowEvent } from './core.js';
 import { randomToken } from './random.js';
-import { STUDIO_CHAT_ID } from './studio-scope.js';
 import { recordDiagnosticEvent, hashDiagnosticId } from './diagnostic-events.js';
 import { generateImageRequest } from './image-api.js';
 import { observeCapabilityAttempt } from './capability-observer.js';
@@ -22,13 +21,13 @@ import {
 } from './generation-drafts.js';
 import { resolvePromptReferenceContext } from './scene-context.js';
 import { materializeStage2References, summarizeReference } from './references.js';
-import { withPinnedRefs } from './refs-library.js';
 import { resolveChatConfigSnapshot, buildCandidates } from './pipeline-config.js';
 import { resolveConnection } from './connections.js';
 import { recordReferenceEvidence } from './connection-evidence.js';
 import { playStageSound } from './notify.js';
 import { composeReferencePrompt } from './reference-binding.js';
 import { attachCard } from './inline/store.js';
+import { repo } from './repo.js';
 
 // ── Stage 2: immutable submission snapshot ──
 
@@ -47,7 +46,7 @@ async function loadDraftForStage2(chatId, msgId, messageText) {
     // The studio scene is a free-form input, not an immutable source message:
     // its draft is deliberately not bound to a text hash (same exception as
     // getGenerationDraft, the queue's studio branch and the stale badge).
-    if (chatId !== STUDIO_CHAT_ID && raw && raw.messageHash !== currentHash) {
+    if (chatId !== repo.studio.CHAT_ID && raw && raw.messageHash !== currentHash) {
         throw new Error('Source message changed; rebuild the prompt');
     }
     return raw || createGenerationDraft(chatId, msgId, messageText);
@@ -232,7 +231,7 @@ export async function runStage2ForDraft(input, onStatus = () => {}, signal, opts
         const referenceResolution = await resolvePromptReferenceContext({
             prompt: draft.prompt,
             candidates,
-            corrections: await withPinnedRefs(submission.references || { includedIds: [], excludedIds: [], revision: 0 }),
+            corrections: await repo.refs.withPinned(submission.references || { includedIds: [], excludedIds: [], revision: 0 }),
         });
 
         // The captured snapshot is authoritative: the connection id frozen at

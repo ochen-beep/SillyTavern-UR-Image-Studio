@@ -1,3 +1,4 @@
+import { repo } from './repo.js';
 // @ts-check
 /**
  * Lazy dimension probe for gallery cards.
@@ -9,7 +10,6 @@
  * persists the dimensions on the card, so each image is fetched at most once
  * per card lifetime.
  */
-import { updateGalleryEntry } from './storage.js';
 
 /**
  * Fallback for undecodable images: the viewer requires *some* size to open.
@@ -124,7 +124,7 @@ export async function ensureCardDimensions(chatId, item, options = {}) {
     if (known) return known;
     if (!item?.src) return FALLBACK_DIMENSIONS;
     const probe = options._probe || decodeImageDimensions;
-    const persist = options._persist || (item.id ? ((id, dims) => updateGalleryEntry(chatId, id, dims)) : null);
+    const persist = options._persist || (item.id ? ((id, dims) => repo.cards.patchEntry(chatId, id, dims)) : null);
     try {
         const dims = await probe(item.src, options.signal);
         if (!validDimension(dims?.width) || !validDimension(dims?.height)) return FALLBACK_DIMENSIONS;

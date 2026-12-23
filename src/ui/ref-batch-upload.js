@@ -17,10 +17,10 @@
  */
 import { escapeHtml } from '../core.js';
 import { ingestReferenceImage } from '../references.js';
-import { createRef } from '../refs-library.js';
 import { openCropDialog } from './crop-dialog.js';
 import { lockBodyScroll, unlockBodyScroll } from './window.js';
 import { recordUrisError } from '../error-pool.js';
+import { repo } from '../repo.js';
 
 // ── Pure helpers (tested directly) ────────────────────────────────────────────
 
@@ -109,7 +109,7 @@ const STATUS_ICON = { pending: '·', running: '⏳', ok: '✓', error: '✗' };
  */
 export function openBatchUploadDialog({ files, folderIds = [], onFinish, deps = {} } = {}) {
     const ingest = deps.ingest || ((file, id) => ingestReferenceImage(file, id));
-    const doCreateRef = deps.createRef || createRef;
+    const doCreateRef = deps.createRef || repo.refs.put;
     const doCrop = deps.crop || openCropDialog;
     const noteError = deps.recordUrisError || recordUrisError;
 

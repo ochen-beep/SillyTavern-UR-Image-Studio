@@ -7,12 +7,11 @@ import { getCtx, log, warn } from './core.js';
 import { canonicalizeNativeImagePath } from './native-image-path.js';
 import { autoFetch } from './proxy.js';
 import { formatForMime, sanitizeUploadFilename } from './st-upload-format.js';
-import { makeThumbnailForPath } from './native-image-storage.js';
-import { uploadNamedUserFile } from './user-files-storage.js';
 import { randomToken } from './random.js';
 import { MAX_REFERENCE_BYTES_PER_IMAGE, MAX_REFERENCE_BYTES_TOTAL } from './reference-limits.js';
 import { detectImageMime } from './http.js';
 import { jpegExifRotated } from './jpeg-exif.js';
+import { repo } from './repo.js';
 
 export async function imageToDataUrl(url, options = {}) {
     try {
@@ -454,7 +453,7 @@ export async function uploadReferenceImage(dataUrl, filename, subfolder = 'URIS_
     const format = formatForMime(dataUrlMimeType(dataUrl));
     const base64Data = dataUrlToBase64(dataUrl);
     const base = sanitizeUploadFilename(String(filename || '').replace(/\.[^.]+$/, ''), 'ref');
-    const imagePath = await uploadNamedUserFile(`uris_ref_${base}_${randomToken(6)}.${format}`, base64Data);
+    const imagePath = await repo.files.put(`uris_ref_${base}_${randomToken(6)}.${format}`, base64Data);
     log('Reference uploaded (Data-Maid-protected):', imagePath);
     return imagePath;
 }
@@ -490,7 +489,7 @@ export async function ingestReferenceImage(input, filename, {
     // ingest. Rides in `metadata` so every caller's existing spread persists it.
     let thumbPath = null;
     try {
-        thumbPath = await (thumb || makeThumbnailForPath)(imagePath, { filename: `ref_${filename}` }) || null;
+        thumbPath = await (thumb || repo.native.thumbnail)(imagePath, { filename: `ref_${filename}` }) || null;
     } catch { /* thumbnails are an optimization, never a gate */ }
     return {
         imagePath,

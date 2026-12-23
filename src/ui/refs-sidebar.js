@@ -5,16 +5,12 @@
  * stack reuses openFolderMenu with mobile:true.
  */
 import { escapeHtml, showConfirmModal, showInputModal } from '../core.js';
-import {
-    listRefs, createFolder, updateFolder, deleteFolder,
-    getFolderPrefs, saveFolderPrefs, FOLDER_PREFS_MAX_PINNED, FOLDER_COLOR_PALETTE,
-    filterRefsByFolder, folderChildrenMap, folderChildFolders, folderHasChildren, filterRefsByFolderTree,
-} from '../refs-library.js';
 import { openFolderSheet, orderSidebarFolders, filterFolders } from './folder-picker.js';
 import { showFolderManager } from './folder-manager.js';
 import { openCardActionMenu, bindCardContextMenu } from './card-action-menu.js';
 import { refsView } from './refs-view-shared.js';
 import { refreshActive } from './tabs.js';
+import { repo } from '../repo.js';
 
 // ── Sidebar ──
 // Дерево папок (2 уровня) + поиск. Поиск уплощает дерево: совпадения плоским
@@ -50,17 +46,17 @@ export function renderSidebar(root, folders, refs, { rerender } = {}) {
 function _renderFolderList(root, folders, refs) {
     const host = root.querySelector('#urisFolderList');
     if (!host) return;
-    const prefs = getFolderPrefs();
+    const prefs = repo.refFolders.preferences.get();
     const query = refsView.folderSearchQuery.trim().toLowerCase();
     const inSearch = Boolean(query);
     const countAll = refs.length;
-    const countNone = filterRefsByFolder(refs, 'none').length;
-    const countById = new Map(folders.map(f => [f.id, filterRefsByFolder(refs, f.id).length]));
-    const kidsMap = folderChildrenMap(folders);
+    const countNone = repo.refFolders.filter.refs(refs, 'none').length;
+    const countById = new Map(folders.map(f => [f.id, repo.refFolders.filter.refs(refs, f.id).length]));
+    const kidsMap = repo.refFolders.tree.childrenMap(folders);
     const collapsedSet = new Set(prefs.collapsed);
     const pinnedSet = new Set(prefs.pinned);
-    const countAllRefs = (folder) => (folderHasChildren(folders, folder.id)
-        ? filterRefsByFolderTree(refs, folders, folder.id).length
+    const countAllRefs = (folder) => (repo.refFolders.tree.hasChildren(folders, folder.id)
+        ? repo.refFolders.filter.tree(refs, folders, folder.id).length
         : (countById.get(folder.id) || 0));
     const parentOf = (folder) => (folder.parentId ? folders.find(f => f.id === folder.parentId) : null);
 
@@ -77,7 +73,7 @@ function _renderFolderList(root, folders, refs) {
     // Строка папки: маркер + имя (+ статус-★ + подпись группы в поиске) + счётчик.
     // Кнопок действий в строке нет — меню по ПКМ/долгому тапу и из тулбара.
     const rowHtml = (folder, { indent = false } = {}) => {
-        const isGroup = folderHasChildren(folders, folder.id);
+        const isGroup = repo.refFolders.tree.hasChildren(folders, folder.id);
         const on = refsView.activeFolderFilter === folder.id;
         const collapsed = collapsedSet.has(folder.id);
         const parent = parentOf(folder);
@@ -102,7 +98,7 @@ function _renderFolderList(root, folders, refs) {
 
     const editorHtml = (folder) => {
         if (refsView.editingFolderId !== folder.id) return '';
-        const swatches = FOLDER_COLOR_PALETTE.map(color => `
+        const swatches = repo.refFolders.palette.map(color => `
             <button class="uris-folder-editor-swatch ${folder.color === color ? 'uris-folder-editor-swatch-on' : ''}"
                     type="button" data-color="${escapeHtml(color)}" title="Цвет папки" aria-label="Цвет папки"
                     style="background:${escapeHtml(color)}"></button>`).join('');
@@ -155,7 +151,7 @@ function _renderFolderList(root, folders, refs) {
         // Закреплённые листья показываются только в «Избранном» (дедупликация,
         // как и раньше); закреплённые ГРУППЫ остаются в дереве — иначе их дети
         // становятся недостижимы кроме как через рекурсивный фильтр.
-        const isPinnedLeaf = (f) => pinnedSet.has(f.id) && !folderHasChildren(folders, f.id);
+        const isPinnedLeaf = (f) => pinnedSet.has(f.id) && !repo.refFolders.tree.hasChildren(folders, f.id);
         const visibleTop = topLevel
             .filter(f => !isPinnedLeaf(f))
             .filter(f => !prefs.hideEmpty || countAllRefs(f) > 0);
@@ -193,11 +189,11 @@ function _renderFolderList(root, folders, refs) {
         btn.addEventListener('click', async (e) => {
             e.stopPropagation();
             const id = btn.dataset.folderId;
-            const current = getFolderPrefs();
+            const current = repo.refFolders.preferences.get();
             const collapsed = current.collapsed.includes(id)
                 ? current.collapsed.filter(collapsedId => collapsedId !== id)
                 : [...current.collapsed, id];
-            saveFolderPrefs({ collapsed });
+            repo.refFolders.preferences.save({ collapsed });
             _renderFolderList(root, folders, refs);
         });
     });
@@ -205,7 +201,7 @@ function _renderFolderList(root, folders, refs) {
     host.querySelector('#urisFolderViewBtn')?.addEventListener('click', (e) => {
         const rect = typeof e.currentTarget?.getBoundingClientRect === 'function'
             ? e.currentTarget.getBoundingClientRect() : null;
-        const current = getFolderPrefs();
+        const current = repo.refFolders.preferences.get();
         const check = (mode) => (current.sort === mode ? '✓ ' : '') + SORT_UI.find(item => item.sort === mode).label;
         openCardActionMenu({
             title: 'Вид списка',
@@ -216,13 +212,13 @@ function _renderFolderList(root, folders, refs) {
                     id: `sort-${item.sort}`,
                     icon: 'fa-solid fa-bars',
                     label: check(item.sort),
-                    onSelect: async () => { saveFolderPrefs({ sort: item.sort }); _renderFolderList(root, folders, refs); },
+                    onSelect: async () => { repo.refFolders.preferences.save({ sort: item.sort }); _renderFolderList(root, folders, refs); },
                 })),
                 {
                     id: 'hide-empty',
                     icon: current.hideEmpty ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye',
                     label: (current.hideEmpty ? '✓ ' : '') + 'Скрывать пустые',
-                    onSelect: async () => { saveFolderPrefs({ hideEmpty: !current.hideEmpty }); _renderFolderList(root, folders, refs); },
+                    onSelect: async () => { repo.refFolders.preferences.save({ hideEmpty: !current.hideEmpty }); _renderFolderList(root, folders, refs); },
                 },
                 {
                     id: 'manage',
@@ -238,7 +234,7 @@ function _renderFolderList(root, folders, refs) {
         const name = await showInputModal(
             dest.label ? `Имя папки (в «${dest.label}»):` : 'Имя папки:', 'Новая папка');
         if (!name) return;
-        await createFolder(name, { parentId: dest.parentId });
+        await repo.refFolders.put(name, { parentId: dest.parentId });
         refreshActive();
     });
     // Инлайн-редактор папки (имя + палитра) — открывается из меню «Правка…».
@@ -254,7 +250,7 @@ function _renderFolderList(root, folders, refs) {
             });
         });
         editor.querySelector('.uris-folder-editor-apply')?.addEventListener('click', async () => {
-            await updateFolder(folder.id, {
+            await repo.refFolders.patch(folder.id, {
                 name: editor.querySelector('.uris-folder-editor-name').value,
                 color: selectedColor,
             });
@@ -281,7 +277,7 @@ function _folderCreateDestination(folders) {
         const parent = folders.find(f => f.id === active.parentId);
         return { parentId: active.parentId, label: parent?.name || '' };
     }
-    if (folderHasChildren(folders, active.id)) return { parentId: active.id, label: active.name };
+    if (repo.refFolders.tree.hasChildren(folders, active.id)) return { parentId: active.id, label: active.name };
     return { parentId: null, label: '' };
 }
 
@@ -292,7 +288,7 @@ function _folderCreateTitle(folders) {
 
 /** Удаление с обновлением активного фильтра и полным ре-рендером. */
 async function _deleteFolderAndRerender(root, folder) {
-    await deleteFolder(folder.id);
+    await repo.refFolders.delete(folder.id);
     refsView.editingFolderId = null;
     if (refsView.activeFolderFilter === folder.id) refsView.activeFolderFilter = 'none';
     await _rerenderAll?.(root);
@@ -303,18 +299,18 @@ async function _deleteFolderAndRerender(root, folder) {
  * долгим тапом (мобила) и кнопкой «⋯» в тулбаре активной папки.
  */
 export async function openFolderMenu({ root, folder, folders, x = null, y = null, mobile = false }) {
-    const prefs = getFolderPrefs();
+    const prefs = repo.refFolders.preferences.get();
     const pinned = prefs.pinned.includes(folder.id);
-    const hasKids = folderHasChildren(folders, folder.id);
+    const hasKids = repo.refFolders.tree.hasChildren(folders, folder.id);
     const parent = folder.parentId ? folders.find(f => f.id === folder.parentId) : null;
     const items = [
         pinned
             ? { id: 'unpin', icon: 'fa-solid fa-star', label: 'Убрать из избранного', onSelect: async () => {
-                saveFolderPrefs({ pinned: prefs.pinned.filter(id => id !== folder.id) });
+                repo.refFolders.preferences.save({ pinned: prefs.pinned.filter(id => id !== folder.id) });
                 await _rerenderAll?.(root);
             } }
             : { id: 'pin', icon: 'fa-solid fa-star', label: 'В избранное', onSelect: async () => {
-                saveFolderPrefs({ pinned: [...prefs.pinned, folder.id].slice(0, FOLDER_PREFS_MAX_PINNED) });
+                repo.refFolders.preferences.save({ pinned: [...prefs.pinned, folder.id].slice(0, repo.refFolders.maxPinned) });
                 await _rerenderAll?.(root);
             } },
         { id: 'edit', icon: 'fa-solid fa-pencil', label: 'Правка…',
@@ -324,7 +320,7 @@ export async function openFolderMenu({ root, folder, folders, x = null, y = null
             ? async () => {
                 const name = await showInputModal(`Rename folder («${folder.name}»):`, folder.name);
                 if (!name || name === folder.name) return;
-                await updateFolder(folder.id, { name });
+                await repo.refFolders.patch(folder.id, { name });
                 // The mobile stack has no sidebar hook (renderSidebar never ran)
                 // — refreshActive re-renders the active tab from the outside.
                 refreshActive();
@@ -338,7 +334,7 @@ export async function openFolderMenu({ root, folder, folders, x = null, y = null
         items.push({ id: 'subfolder', icon: 'fa-solid fa-folder-plus', label: 'Новая подпапка', onSelect: async () => {
             const name = await showInputModal(`Имя подпапки (в «${folder.name}»):`, 'Новая папка');
             if (!name) return;
-            await createFolder(name, { parentId: folder.id });
+            await repo.refFolders.put(name, { parentId: folder.id });
             refreshActive();
         } });
     }
@@ -353,7 +349,7 @@ export async function openFolderMenu({ root, folder, folders, x = null, y = null
         } },
     );
     openCardActionMenu({
-        title: folder.name + (hasKids ? ` · ${filterRefsByFolderTree(await listRefs(), folders, folder.id).length}` : '')
+        title: folder.name + (hasKids ? ` · ${repo.refFolders.filter.tree(await repo.refs.list(), folders, folder.id).length}` : '')
             + (parent ? ` · в «${parent.name}»` : ''),
         x, y,
         items: items.filter(item => !item.hidden),
@@ -366,7 +362,7 @@ export async function openFolderMenu({ root, folder, folders, x = null, y = null
  * верхнем уровне) видны приглушённо-disabled, чтобы структура читалась.
  */
 function _openMoveSheet(root, folder, folders) {
-    const hasKids = folderHasChildren(folders, folder.id);
+    const hasKids = repo.refFolders.tree.hasChildren(folders, folder.id);
     const entries = [
         { id: '__root__', name: 'Без группы (верхний уровень)', color: '', disabled: !folder.parentId },
         ...folders
@@ -379,7 +375,7 @@ function _openMoveSheet(root, folder, folders) {
         folders: entries,
         onPick: async (target) => {
             try {
-                await updateFolder(folder.id, { parentId: target.id === '__root__' ? null : target.id });
+                await repo.refFolders.patch(folder.id, { parentId: target.id === '__root__' ? null : target.id });
                 refreshActive();
             } catch (err) {
                 toastr?.error(err?.message || String(err));

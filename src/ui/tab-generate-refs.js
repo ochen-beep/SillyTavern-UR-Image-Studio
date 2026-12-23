@@ -14,7 +14,6 @@ import { getConnection, isServerOwnedConnection, saveConnection } from '../conne
 import { effectiveReferenceCap } from '../reference-limits.js';
 import { resolveDispatchPlan, referenceEncoding } from '../dispatch-plan.js';
 import { reportFailure, URIS_SCOPES } from '../error-pool.js';
-import { getChatRefs, saveChatRefs, setChatPinnedRef, withPinnedRefs, listFolders, listRefs, getRefSync } from '../refs-library.js';
 import { showPoolPicker } from './tab-references.js';
 import { openFolderSheet } from './folder-picker.js';
 import { openCardActionMenu, bindCardContextMenu } from './card-action-menu.js';
@@ -26,6 +25,7 @@ import { activeScope } from './tab-generate-scope.js';
 // Cycle by design: the correction helpers re-render the tab. Render is only
 // CALLED from event handlers, so the ESM live binding is initialized by then.
 import { render } from './tab-generate.js';
+import { repo } from '../repo.js';
 
 /**
  * Compute a new message-scoped correction record from the current one.
@@ -182,7 +182,7 @@ export async function resolveDraftPromptReferences(chatId, draft) {
     return await resolvePromptReferenceContext({
         prompt: draft.prompt,
         candidates,
-        corrections: await withPinnedRefs(draft.references || { includedIds: [], excludedIds: [], revision: 0 }),
+        corrections: await repo.refs.withPinned(draft.references || { includedIds: [], excludedIds: [], revision: 0 }),
     });
 }
 
@@ -218,12 +218,12 @@ export async function applyReferenceCorrection(root, candidateId, include) {
  */
 export async function addStage2Includes(root, refIds) {
     if (!Array.isArray(refIds) || refIds.length === 0) return;
-    const chatRefs = getChatRefs();
+    const chatRefs = repo.refs.chat.get();
     const nextIds = [...chatRefs.referenceIds];
     for (const refId of refIds) {
         if (!nextIds.includes(refId)) nextIds.push(refId);
     }
-    saveChatRefs({ referenceIds: nextIds });
+    repo.refs.chat.save({ referenceIds: nextIds });
     const scope = activeScope(root);
     if (!scope.studio && scope.msgId == null) return;
     await updateGenerationDraft(scope.chatId, scope.msgId, scope.messageText, d => {
@@ -244,7 +244,7 @@ export async function addStage2Includes(root, refIds) {
  */
 export async function refreshReferencePanel(root, referenceResolution = null, stage1Snapshot = undefined) {
     if (!root.querySelector('#urisRefsPanel')) return;
-    const chatRefs = getChatRefs();
+    const chatRefs = repo.refs.chat.get();
     if (stage1Snapshot !== undefined) renderMatchedKeywords(root, stage1Snapshot, referenceResolution);
 
     // Mode badge removed (there used to be an <input id="urisRefsModeBadge"> here whose
@@ -284,7 +284,7 @@ export function renderMatchedKeywords(root, stage1Snapshot, stage2Resolution) {
 }
 
 async function showFolderPicker({ title = 'Выберите папки', excludeIds = [] } = {}) {
-    const folders = await listFolders();
+    const folders = await repo.refFolders.list();
     const available = folders.filter(folder => !excludeIds.includes(folder.id));
     if (!available.length) {
         toastr?.info('Нет доступных папок. Создайте папку во вкладке «Референсы».');
@@ -304,7 +304,7 @@ async function showFolderPicker({ title = 'Выберите папки', exclude
 async function renderWhitelistChips(root, chatRefs) {
     const host = root.querySelector('#urisRefsWhitelist');
     if (!host) return;
-    const [folders, refs] = await Promise.all([listFolders(), listRefs()]);
+    const [folders, refs] = await Promise.all([repo.refFolders.list(), repo.refs.list()]);
     const byId = new Map(refs.map(ref => [ref.id, ref]));
     const selectedFolderIds = chatRefs.folderIds || [];
     const displayedIds = new Set();
@@ -355,18 +355,18 @@ async function renderWhitelistChips(root, chatRefs) {
     </div>`;
 
     host.querySelector('.uris-add-extra')?.addEventListener('click', async () => {
-        const current = getChatRefs().referenceIds;
+        const current = repo.refs.chat.get().referenceIds;
         const chosen = await showPoolPicker({ title: 'Whitelist референсов', multi: true, excludeIds: current });
         if (chosen?.length) {
-            saveChatRefs({ referenceIds: [...current, ...chosen] });
+            repo.refs.chat.save({ referenceIds: [...current, ...chosen] });
             await refreshReferencePanel(root, await resolveCurrentRootReferences(root));
         }
     });
     host.querySelector('.uris-add-folder')?.addEventListener('click', async () => {
-        const current = getChatRefs().folderIds || [];
+        const current = repo.refs.chat.get().folderIds || [];
         const chosen = await showFolderPicker({ title: 'Папки в whitelist', excludeIds: current });
         if (chosen?.length) {
-            saveChatRefs({ folderIds: [...current, ...chosen] });
+            repo.refs.chat.save({ folderIds: [...current, ...chosen] });
             await refreshReferencePanel(root, await resolveCurrentRootReferences(root));
         }
     });
@@ -375,11 +375,11 @@ async function renderWhitelistChips(root, chatRefs) {
             event.stopPropagation();
             const refId = btn.closest('.uris-extra-chip')?.dataset.refId;
             if (!refId) return;
-            const current = getChatRefs().referenceIds;
-            saveChatRefs({ referenceIds: current.filter(id => id !== refId) });
+            const current = repo.refs.chat.get().referenceIds;
+            repo.refs.chat.save({ referenceIds: current.filter(id => id !== refId) });
             // Unpin with the whitelist removal, or a later re-add would
             // silently resurrect the always-attach behavior.
-            setChatPinnedRef(refId, false);
+            repo.refs.chat.setPinned(refId, false);
             await refreshReferencePanel(root, await resolveCurrentRootReferences(root));
         });
     });
@@ -388,8 +388,8 @@ async function renderWhitelistChips(root, chatRefs) {
             event.stopPropagation();
             const folderId = btn.dataset.folderId;
             if (!folderId) return;
-            const current = getChatRefs().folderIds || [];
-            saveChatRefs({ folderIds: current.filter(id => id !== folderId) });
+            const current = repo.refs.chat.get().folderIds || [];
+            repo.refs.chat.save({ folderIds: current.filter(id => id !== folderId) });
             await refreshReferencePanel(root, await resolveCurrentRootReferences(root));
         });
     });
@@ -401,8 +401,8 @@ async function renderWhitelistChips(root, chatRefs) {
         // (include) and the ✕ button (exclude). Long-press works on touch.
         if (!refId) return;
         bindCardContextMenu(chip, ({ x, y }) => {
-            const ref = getRefSync(refId);
-            const isPinned = getChatRefs().pinnedIds.includes(refId);
+            const ref = repo.refs.getSync(refId);
+            const isPinned = repo.refs.chat.get().pinnedIds.includes(refId);
             openCardActionMenu({
                 title: ref?.name || chip.title || '',
                 x, y,
@@ -414,12 +414,12 @@ async function renderWhitelistChips(root, chatRefs) {
                     isPinned
                         ? { id: 'unpin', icon: 'fa-thumbtack', label: 'Открепить',
                             onSelect: async () => {
-                                setChatPinnedRef(refId, false);
+                                repo.refs.chat.setPinned(refId, false);
                                 await refreshReferencePanel(root, await resolveCurrentRootReferences(root));
                             } }
                         : { id: 'pin', icon: 'fa-thumbtack', label: 'Всегда отправлять в генерацию',
                             onSelect: async () => {
-                                setChatPinnedRef(refId, true);
+                                repo.refs.chat.setPinned(refId, true);
                                 await refreshReferencePanel(root, await resolveCurrentRootReferences(root));
                             } },
                 ],
@@ -565,7 +565,7 @@ export async function renderLivePreview(root, referenceResolution) {
     const policy = await safeReferencePolicy();
     const panelState = buildReferencePanelState(refs, policy);
     const capLabel = `<div class="uris-refs-stage2-cap">Выбрано для генерации  ·  ${panelState.unsupported ? escapeHtml(panelState.message) : `${panelState.count}/${panelState.max === null ? 'без заявленного лимита' : panelState.max}${policy.encoding ? ` · ${escapeHtml(policy.encoding)}` : ''}`}</div>`;
-    const chips = renderReferencePreviewMarkup(refs, getChatRefs().pinnedIds);
+    const chips = renderReferencePreviewMarkup(refs, repo.refs.chat.get().pinnedIds);
     const promptText = root.querySelector('#urisPrompt')?.value?.trim() || '';
     const isEmpty = refs.length === 0 && panelState.canAdd && promptText.length > 0;
     const addTitle = isEmpty ? 'Добавить референс (промпт никого не упомянул)' : 'Добавить референс в генерацию';
@@ -608,7 +608,7 @@ export async function renderLivePreview(root, referenceResolution) {
     host.querySelectorAll('.uris-ref-chip-preview').forEach(chip => {
         bindCardContextMenu(chip, ({ x, y }) => {
             const refId = chip.dataset.refId;
-            const ref = getRefSync(refId);
+            const ref = repo.refs.getSync(refId);
             if (!ref) return;
             openCardActionMenu({
                 title: ref.name || '',

@@ -5,14 +5,6 @@
  * overlay editor panel on the right. Multi-folder via folders[].
  */
 import { state, getCtx, escapeHtml, debounce, showConfirmModal, showInputModal } from '../core.js';
-import {
-    listRefs, getRef, updateRef, deleteRef,
-    listFolders, createFolder, updateFolder, deleteFolder, FOLDER_COLOR_PALETTE,
-    filterRefsByFolder, refreshPoolCache, getRefSync,
-    getFolderPrefs, saveFolderPrefs, persistPoolOrThrow, releaseRefImage, cloneRef,
-    FOLDER_PREFS_MAX_PINNED,
-    folderChildrenMap, folderChildFolders, folderHasChildren, filterRefsByFolderTree,
-} from '../refs-library.js';
 
 import { ingestReferenceImage } from '../references.js';
 import { refsView, REFS_MOBILE_BREAK, REFS_SEARCH_DEBOUNCE_MS, refsForActiveFilter, filterRefsBySearch, poolTileHtml, bindPoolGridDelegation, selectPoolTile } from './refs-view-shared.js';
@@ -31,6 +23,7 @@ import {
 import { showFolderManager } from './folder-manager.js';
 import { openCardActionMenu, bindCardContextMenu } from './card-action-menu.js';
 import { editTextModal } from './text-editor.js';
+import { repo } from '../repo.js';
 
 // Layout state
 let _cw = 600;
@@ -89,7 +82,7 @@ function _applySidebarWidth(root, width) {
 function _setupSidebarResizer(root) {
     const handle = root.querySelector('#urisRefsSidebarResizer');
     if (!handle) return;
-    _applySidebarWidth(root, getFolderPrefs().sidebarWidth);
+    _applySidebarWidth(root, repo.refFolders.preferences.get().sidebarWidth);
     handle.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         // A dedicated 6px strip: cancelling the pointerdown never hurts
@@ -97,7 +90,7 @@ function _setupSidebarResizer(root) {
         e.preventDefault();
         const startX = e.clientX;
         const startW = root.querySelector('#urisRefsSidebar')?.getBoundingClientRect().width
-            || getFolderPrefs().sidebarWidth;
+            || repo.refFolders.preferences.get().sidebarWidth;
         let last = startW;
         const move = (ev) => {
             last = Math.min(SIDEBAR_W_MAX, Math.max(SIDEBAR_W_MIN, Math.round(startW + ev.clientX - startX)));
@@ -109,7 +102,7 @@ function _setupSidebarResizer(root) {
             document.removeEventListener('pointerup', finish);
             document.removeEventListener('pointercancel', finish);
             document.body.classList.remove('uris-dragging-active');
-            if (last !== startW) saveFolderPrefs({ sidebarWidth: last });
+            if (last !== startW) repo.refFolders.preferences.save({ sidebarWidth: last });
         };
         document.body.classList.add('uris-dragging-active');
         document.addEventListener('pointermove', move);
@@ -152,7 +145,7 @@ let _renderEpoch = 0;
 async function _renderAll(root) {
     const epoch = ++_renderEpoch;
     const isCurrent = () => _renderEpoch === epoch && root.__urisTabId === 'references';
-    const [folders, refs] = await Promise.all([listFolders(), listRefs()]);
+    const [folders, refs] = await Promise.all([repo.refFolders.list(), repo.refs.list()]);
     if (!isCurrent()) return;
     renderSidebar(root, folders, refs, { rerender: (r) => _renderAll(r) });
     _renderToolbar(root, folders);
@@ -256,7 +249,7 @@ async function _renderGrid(root, folders, refsOverride, searchQuery = '') {
     const epoch = ++_gridRenderEpoch;
     const host = root.querySelector('#urisRefsGrid');
     if (!host) return;
-    const refs = refsOverride ?? await listRefs();
+    const refs = refsOverride ?? await repo.refs.list();
     // The grid was rebuilt or re-rendered while this call waited: a stale
     // render must not overwrite `refsView.gridRefs` — the live grid's context
     // menu looks the tile's reference up in it, and with a stale list there
@@ -307,7 +300,7 @@ async function _renderGrid(root, folders, refsOverride, searchQuery = '') {
 
 /** Crop the ref's current image into a new pool file (grid-level flow). */
 async function _cropRefAction(refId, root) {
-    const ref = await getRef(refId);
+    const ref = await repo.refs.get(refId);
     if (!ref?.imagePath) return;
     const oldImage = ref.imagePath;
     try {
@@ -315,12 +308,12 @@ async function _cropRefAction(refId, root) {
         if (!crop) return;
         const optimized = await ingestReferenceImage(crop.blob, `ref_${ref.id}_${Date.now()}`);
         try {
-            await updateRef(ref.id, { imagePath: optimized.imagePath, ...optimized.metadata });
-            await persistPoolOrThrow('обрезать');
+            await repo.refs.patch(ref.id, { imagePath: optimized.imagePath, ...optimized.metadata });
+            await repo.refs.persist('обрезать');
         } catch (mutationError) {
             throw new Error(`${mutationError.message}; orphaned upload: ${optimized.imagePath}`);
         }
-        releaseRefImage(oldImage);
+        repo.refs.releaseImage(oldImage);
         refreshActive();
     } catch (err) {
         reportFailure({ scope: URIS_SCOPES.refs, message: 'Не удалось обрезать: ' + (err?.message || err), toast: true, toastText: 'Не удалось обрезать: ' + err.message });
@@ -329,9 +322,9 @@ async function _cropRefAction(refId, root) {
 
 async function _cloneRefAction(refId, root) {
     try {
-        const ref = await getRef(refId);
+        const ref = await repo.refs.get(refId);
         if (!ref) return;
-        const clone = await cloneRef(ref);
+        const clone = await repo.refs.clone(ref);
         toastr?.success('Клонирован: ' + clone.name);
         refsView.editingRefId = clone.id;
         refreshActive();
@@ -342,9 +335,9 @@ async function _cloneRefAction(refId, root) {
 }
 
 async function _assignRefFolders(refId, root) {
-    const ref = await getRef(refId);
+    const ref = await repo.refs.get(refId);
     if (!ref) return;
-    const folders = await listFolders();
+    const folders = await repo.refFolders.list();
     const selected = new Set(ref.folders || []);
     openFolderSheet({
         title: 'Папки референса',
@@ -352,7 +345,7 @@ async function _assignRefFolders(refId, root) {
         selectedIds: ref.folders || [],
         onToggle: async (folder, isOn) => {
             if (isOn) selected.add(folder.id); else selected.delete(folder.id);
-            await updateRef(ref.id, { folders: [...selected] });
+            await repo.refs.patch(ref.id, { folders: [...selected] });
         },
         onDone: () => refreshActive(),
         onCancel: () => refreshActive(),
@@ -362,7 +355,7 @@ async function _assignRefFolders(refId, root) {
 
 async function _deleteRefAction(refId, root) {
     if (!await showConfirmModal('Удалить референс из пула?')) return;
-    await deleteRef(refId);
+    await repo.refs.delete(refId);
     if (refsView.editingRefId === refId) refsView.editingRefId = null;
     refreshActive();
     void root;
@@ -379,7 +372,7 @@ async function _renderOverlay(root, folders) {
     const host = root.querySelector('#urisRefsOverlay');
     if (!host) return;
     if (!refsView.editingRefId) { host.innerHTML = ''; host.classList.remove('uris-refs-overlay-open'); host.removeAttribute('role'); host.removeAttribute('aria-modal'); host.removeAttribute('aria-label'); return; }
-    const ref = await getRef(refsView.editingRefId);
+    const ref = await repo.refs.get(refsView.editingRefId);
     if (epoch !== _overlayEpoch || refsView.editingRefId !== requestedId) return;
     if (!ref) { refsView.editingRefId = null; host.innerHTML = ''; host.removeAttribute('role'); host.removeAttribute('aria-modal'); host.removeAttribute('aria-label'); return; }
     host.classList.add('uris-refs-overlay-open');
@@ -403,9 +396,9 @@ function _bindOverlay(root, host, ref, folders) {
     // (шит поля мог создать новую), оверлей под новым refsView.editingRefId, сайдбар с
     // свежими счётчиками и сетка с новой карточкой.
     const refreshAround = async () => {
-        const freshFolders = await listFolders();
+        const freshFolders = await repo.refFolders.list();
         await _renderOverlay(root, freshFolders);
-        renderSidebar(root, freshFolders, await listRefs(), { rerender: (r) => _renderAll(r) });
+        renderSidebar(root, freshFolders, await repo.refs.list(), { rerender: (r) => _renderAll(r) });
         _renderGrid(root, freshFolders);
     };
     bindEditorBody(root, host.querySelector('.uris-refs-overlay-body'), ref, folders, {

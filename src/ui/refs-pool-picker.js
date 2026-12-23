@@ -5,9 +5,9 @@
  * tab-references.js for its historical consumers.
  */
 import { escapeHtml } from '../core.js';
-import { listRefs, listFolders, filterRefsByFolder, getFolderPrefs } from '../refs-library.js';
 import { openFolderSheet } from './folder-picker.js';
 import { lockBodyScroll, unlockBodyScroll } from './window.js';
+import { repo } from '../repo.js';
 
 // ── Pool picker overlay (multi/single) ──
 
@@ -22,7 +22,7 @@ function pickerChipsHtml(folders, activeFilter) {
         // folder в атрибуте экранируется наравне с label: id приходит из импорта
         // и хотя sanitizeId режет алфавит на входе, тут страховка на два фронта.
         `<span class="uris-folder-chip ${activeFilter === folder ? 'uris-folder-chip-on' : ''}" data-folder="${escapeHtml(folder)}">${escapeHtml(label)}</span>`;
-    const prefs = getFolderPrefs();
+    const prefs = repo.refFolders.preferences.get();
     const byId = new Map(folders.map(f => [f.id, f]));
     const favorites = prefs.pinned.filter(id => byId.has(id)).slice(0, 5);
     let html = chip('all', 'Все') + chip('none', 'Без папки');
@@ -35,8 +35,8 @@ function pickerChipsHtml(folders, activeFilter) {
 }
 
 export async function showPoolPicker({ title = 'Выберите референсы', multi = true, excludeIds = [] } = {}) {
-    const allRefs = (await listRefs()).filter(r => r.imagePath && !excludeIds.includes(r.id));
-    const folders = await listFolders();
+    const allRefs = (await repo.refs.list()).filter(r => r.imagePath && !excludeIds.includes(r.id));
+    const folders = await repo.refFolders.list();
     if (!allRefs.length) {
         toastr?.info('Пул пуст. Добавьте референсы в библиотеку.');
         return multi ? [] : null;
@@ -49,7 +49,7 @@ export async function showPoolPicker({ title = 'Выберите референ�
         overlay.setAttribute('aria-modal', 'true');
         overlay.setAttribute('aria-label', 'Выбор референсов');
         const selected = new Set();
-            const filteredRefs = () => filterRefsByFolder(allRefs, pickerFilter);
+            const filteredRefs = () => repo.refFolders.filter.refs(allRefs, pickerFilter);
         const renderGrid = () => {
             const grid = overlay.querySelector('.uris-picker-grid');
             if (!grid) return;

@@ -7,9 +7,9 @@ import { state } from './core.js';
 import { getConnection } from './connections.js';
 import { resolveDispatchPlan, assertImageModelEligible } from './dispatch-plan.js';
 import { loadChatConfig } from './chat-binding.js';
-import { getChatRefs, getRefSync, listRefs, listFolders, filterRefsByFolders, expandFolderIdsToSubtrees } from './refs-library.js';
 import { normalizeSceneEntity } from './scene-context.js';
 import { resolveSTMacros } from './template-runtime.js';
+import { repo } from './repo.js';
 
 function effectiveGenerationDefaults(chatDefaults = {}) {
     const local = chatDefaults || {};
@@ -117,18 +117,18 @@ function expandMacros(entity) {
  * @returns {Promise<import('./scene-context.js').SceneEntity[]>}
  */
 export async function buildCandidates(chatId) {
-    const chatRefs = getChatRefs();
+    const chatRefs = repo.refs.chat.get();
     const directRefs = chatRefs.referenceIds
-        .map(refId => getRefSync(refId))
+        .map(refId => repo.refs.getSync(refId))
         .filter(Boolean);
     let folderRefs = [];
     if (chatRefs.folderIds?.length) {
         // Группа в белом списке влечёт референсы всех подпапок: id раскрываются
         // в поддеревья (docs/2026-10-04-refs-folders-nesting-design.md §11).
         // Старые сохранённые folderIds не ломаются: листья разворачиваются в себя.
-        const folders = await listFolders();
-        const ids = expandFolderIdsToSubtrees(folders, chatRefs.folderIds);
-        folderRefs = filterRefsByFolders(await listRefs(), ids);
+        const folders = await repo.refFolders.list();
+        const ids = repo.refFolders.tree.expandIds(folders, chatRefs.folderIds);
+        folderRefs = repo.refFolders.filter.refsByFolders(await repo.refs.list(), ids);
     }
 
     const seen = new Set();

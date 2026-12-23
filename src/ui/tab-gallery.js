@@ -3,19 +3,12 @@
  * Gallery tab: grid of shared native image metadata with actions for
  * viewing, regenerating, copying the prompt, saving as a reference, and deleting.
  */
-import { getCtx, escapeHtml, showInputModal, showConfirmModal } from '../core.js';
+import { escapeHtml, showInputModal, showConfirmModal } from '../core.js';
 import { error } from '../core.js';
-import { addCard } from '../gallery-index.js';
-import { getFolderGallery } from '../storage.js';
-import { isStudioActive, resolveActiveChatId } from '../studio-scope.js';
-import {
-    createGalleryFolder, deleteGalleryFolder, updateGalleryFolder, listGalleryFolders,
-    getGalleryViewPrefs, saveGalleryViewPrefs,
-} from '../gallery-folders.js';
-import { FOLDER_COLOR_PALETTE } from '../refs-library.js';
 import { orderSidebarFolders } from './folder-picker.js';
 import { showLightbox } from './lightbox.js';
 import { openCardActionMenu, bindCardContextMenu } from './card-action-menu.js';
+import { repo } from '../repo.js';
 
 // Test-only viewer seam: fake-dom tests cannot load PhotoSwipe, so the click
 // regression test swaps the viewer for a capture stub (same pattern as
@@ -66,11 +59,11 @@ export function galleryFolderCounts(items) {
 export async function render(root) {
     // On the welcome screen the gallery shows the studio scope: images
     // generated outside a chat (provenance.chatId === '__uris_studio__').
-    const chatId = resolveActiveChatId();
-    const studio = isStudioActive();
-    const prefs = getGalleryViewPrefs();
-    const allItems = orderGalleryItems(await getFolderGallery({ chatId, scope: prefs.scope }));
-    const folders = prefs.view === 'folders' ? await listGalleryFolders() : [];
+    const chatId = repo.studio.resolveChatId();
+    const studio = repo.studio.isActive();
+    const prefs = repo.galleryFolders.viewPrefs.get();
+    const allItems = orderGalleryItems(await repo.cards.folder({ chatId, scope: prefs.scope }));
+    const folders = prefs.view === 'folders' ? await repo.galleryFolders.list() : [];
     const items = filterGalleryByFolder(allItems, prefs.filter);
     if (root.__urisTabId && root.__urisTabId !== 'gallery') return;
     root.innerHTML = `
@@ -89,7 +82,7 @@ export async function render(root) {
         </div>`;
     bindViewSwitch(root);
     root.querySelector('#urisGalleryScopeChat')?.addEventListener('click', async () => {
-        saveGalleryViewPrefs({ scope: prefs.scope === 'chat' ? 'all' : 'chat' });
+        repo.galleryFolders.viewPrefs.save({ scope: prefs.scope === 'chat' ? 'all' : 'chat' });
         await render(root);
     });
     if (prefs.view === 'folders') bindFolderBar(root, folders);
@@ -112,9 +105,9 @@ export async function render(root) {
 function bindViewSwitch(root) {
     root.querySelectorAll('.uris-viewswitch-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
-            if (getGalleryViewPrefs().view === btn.dataset.view) return;
+            if (repo.galleryFolders.viewPrefs.get().view === btn.dataset.view) return;
             // Фильтр папки не имеет смысла в ленте «Все» — сбрасываем вместе с видом.
-            saveGalleryViewPrefs({ view: btn.dataset.view, filter: 'all' });
+            repo.galleryFolders.viewPrefs.save({ view: btn.dataset.view, filter: 'all' });
             await render(root);
         });
     });
@@ -157,8 +150,8 @@ function bindFolderBar(root, folders) {
         const id = btn.dataset.gfolder;
         if (!id) return;   // «＋»/«⋯» — у них data-gfolder нет
         btn.addEventListener('click', async () => {
-            if (getGalleryViewPrefs().filter === id) return;
-            saveGalleryViewPrefs({ filter: id });
+            if (repo.galleryFolders.viewPrefs.get().filter === id) return;
+            repo.galleryFolders.viewPrefs.save({ filter: id });
             await render(root);
         });
         const folder = folders.find(f => f.id === id);
@@ -167,7 +160,7 @@ function bindFolderBar(root, folders) {
     bar.querySelector('.uris-gf-add')?.addEventListener('click', async () => {
         const name = await showInputModal('Имя папки:', 'Новая папка');
         if (!name) return;
-        await createGalleryFolder(name);
+        await repo.galleryFolders.put(name);
         await render(root);
     });
     bar.querySelector('.uris-gf-tools')?.addEventListener('click', (e) => {
@@ -185,7 +178,7 @@ const GALLERY_SORT_UI = [
 
 /** Меню «⋯» ленты папок: порядок чипов (device-local pref, как у референсов). */
 function openGallerySortMenu(root, rect) {
-    const prefs = getGalleryViewPrefs();
+    const prefs = repo.galleryFolders.viewPrefs.get();
     openCardActionMenu({
         title: 'Сортировка папок',
         x: rect ? Math.round(rect.left) : null,
@@ -195,7 +188,7 @@ function openGallerySortMenu(root, rect) {
             icon: 'fa-arrow-down-wide-short',
             label: (prefs.sort === item.sort ? '✓ ' : '') + item.label,
             onSelect: async () => {
-                saveGalleryViewPrefs({ sort: item.sort });
+                repo.galleryFolders.viewPrefs.save({ sort: item.sort });
                 await render(root);
             },
         })),
@@ -211,18 +204,18 @@ function openGalleryFolderMenu(root, folder, x = null, y = null) {
             { id: 'gf-rename', icon: 'fa-pen', label: 'Переименовать…', onSelect: async () => {
                 const name = await showInputModal('Имя папки:', folder.name);
                 if (!name || name === folder.name) return;
-                await updateGalleryFolder(folder.id, { name });
+                await repo.galleryFolders.patch(folder.id, { name });
                 await render(root);
             } },
             { id: 'gf-color', icon: 'fa-palette', label: 'Сменить цвет', onSelect: async () => {
-                const index = Math.max(FOLDER_COLOR_PALETTE.indexOf(folder.color), 0);
-                await updateGalleryFolder(folder.id, { color: FOLDER_COLOR_PALETTE[(index + 1) % FOLDER_COLOR_PALETTE.length] });
+                const index = Math.max(repo.refFolders.palette.indexOf(folder.color), 0);
+                await repo.galleryFolders.patch(folder.id, { color: repo.refFolders.palette[(index + 1) % repo.refFolders.palette.length] });
                 await render(root);
             } },
             { id: 'gf-delete', icon: 'fa-trash', label: 'Удалить папку…', danger: true, onSelect: async () => {
                 if (!await showConfirmModal(`Удалить папку «${folder.name}»?\n\nСами картинки останутся в галерее — только выпадут из этой папки.`)) return;
-                await deleteGalleryFolder(folder.id);
-                if (getGalleryViewPrefs().filter === folder.id) saveGalleryViewPrefs({ filter: 'all' });
+                await repo.galleryFolders.delete(folder.id);
+                if (repo.galleryFolders.viewPrefs.get().filter === folder.id) repo.galleryFolders.viewPrefs.save({ filter: 'all' });
                 await render(root);
             } },
         ],
@@ -402,7 +395,7 @@ function gotoSourcePost(msgId) {
 /** Lazy card creation for a folder-first file: metadata starts empty. */
 async function materializeCardless(item, root, patch = {}) {
     try {
-        await addCard({ imagePath: item.imagePath, prompt: '', ...patch });
+        await repo.cards.put({ imagePath: item.imagePath, prompt: '', ...patch });
         await render(root);
     } catch (e) {
         error('cardless materialize:', e);
@@ -412,13 +405,8 @@ async function materializeCardless(item, root, patch = {}) {
 /** Delete a file with no card: plain server delete, the index is not involved. */
 async function deleteCardlessFile(item, root) {
     if (!(await showConfirmModal('Удалить файл с диска? Отменить это нельзя.'))) return;
-    const ctx = getCtx();
     try {
-        const r = await fetch('/api/images/delete', {
-            method: 'POST',
-            headers: { ...(ctx?.getRequestHeaders?.() ?? {}), 'Content-Type': 'application/json' },
-            body: JSON.stringify({ path: item.imagePath }),
-        });
+        const r = await repo.native.deleteFile(item.imagePath);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         await render(root);
     } catch (e) {

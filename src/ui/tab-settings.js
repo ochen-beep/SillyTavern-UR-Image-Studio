@@ -10,17 +10,13 @@ import {
     NOTIFY_SOUNDS, normalizeNotifyVolume, normalizeStage1Budget, debounce,
 } from '../core.js';
 import { playStageSound } from '../notify.js';
-import { runExport, runImportInteractive } from '../data-port.js';
-import { deleteOrphanFiles, findOrphanRefFiles } from '../data-care.js';
 import { exportDiagnosticDump, clearAllDiagnostics } from '../diagnostic-dump.js';
 import { exportNetDump } from '../netdump.js';
 import { reportFailure, URIS_SCOPES } from '../error-pool.js';
-import { reconcileCards, restoreCardsFromSidecars } from '../gallery-index.js';
-import { clearGallery } from '../storage.js';
-import { isStudioActive, resolveActiveChatId } from '../studio-scope.js';
 import { resolveShellPosition, resolveShellClickAction } from '../core.js';
 import { refreshActive, renderTabs } from './tabs.js';
 import { applyInlineRuntime } from './tab-media.js';
+import { repo } from '../repo.js';
 
 const percent = (scale) => String(Math.round(scale * 100));
 
@@ -329,9 +325,9 @@ function bindBehaviorToggles(root) {
 }
 
 function bindDataActions(root) {
-    root.querySelector('#urisTabExportData')?.addEventListener('click', () => { runExport(); });
+    root.querySelector('#urisTabExportData')?.addEventListener('click', () => { repo.backup.export(); });
     root.querySelector('#urisTabImportData')?.addEventListener('click', async () => {
-        const result = await runImportInteractive();
+        const result = await repo.backup.import();
         if (result) refreshActive();
     });
     root.querySelector('#urisTabExportDiag')?.addEventListener('click', () => {
@@ -351,23 +347,23 @@ function bindDataActions(root) {
     // с актуальным состоянием после действия.
     root.querySelector('#urisTabGalleryRefresh')?.addEventListener('click', async () => {
         try {
-            await reconcileCards();
+            await repo.cards.reconcile();
             toastr?.success('Галерея сверена с папками на сервере', DISPLAY_NAME);
         } catch (e) {
-            error('reconcileCards:', e);
+            error('repo.cards.reconcile:', e);
             reportFailure({ scope: URIS_SCOPES.gallery, message: e?.message || String(e), toast: true, toastText: 'Обновление галереи: ' + (e?.message || e), toastTitle: DISPLAY_NAME });
             return;
         }
         refreshActive();
     });
     root.querySelector('#urisTabGalleryClear')?.addEventListener('click', async () => {
-        const studio = isStudioActive();
+        const studio = repo.studio.isActive();
         if (!(await showConfirmModal(studio ? 'Очистить галерею студии?' : 'Очистить галерею этого чата?'))) return;
         try {
-            await clearGallery(resolveActiveChatId());
+            await repo.cards.clearForChat(repo.studio.resolveChatId());
             toastr?.success(studio ? 'Галерея студии очищена' : 'Галерея чата очищена', DISPLAY_NAME);
         } catch (e) {
-            error('clearGallery:', e);
+            error('repo.cards.clearForChat:', e);
             reportFailure({ scope: URIS_SCOPES.gallery, message: e?.message || String(e), toast: true, toastText: 'Очистка галереи: ' + (e?.message || e), toastTitle: DISPLAY_NAME });
             return;
         }
@@ -391,7 +387,7 @@ function bindDataActions(root) {
         if (!box) return;
         box.innerHTML = '<small class="uris-hint">Сканирую картинки и читаю вшитые подписи…</small>';
         try {
-            const { scanned, restored } = await restoreCardsFromSidecars({
+            const { scanned, restored } = await repo.care.restoreFromPng({
                 onProgress: (done, total) => {
                     box.innerHTML = `<small class="uris-hint">Папки: ${done} из ${total}…</small>`;
                 },
@@ -414,7 +410,7 @@ function bindDataActions(root) {
         if (!box) return;
         box.innerHTML = '<small class="uris-hint">Сканирую папки…</small>';
         try {
-            const orphans = await findOrphanRefFiles();
+            const orphans = await repo.care.findOrphans();
             if (!orphans.length) {
                 box.innerHTML = '<small class="uris-hint">Ничьих файлов нет — папки референсов и миниатюр чистые.</small>';
                 return;
@@ -427,7 +423,7 @@ function bindDataActions(root) {
                     .filter(el => el.checked).map(el => el.getAttribute('data-orphan-path'));
                 if (!paths.length) return;
                 if (!(await showConfirmModal(`Удалить файлы (${paths.length})? Отменить это нельзя.`))) return;
-                const deleted = await deleteOrphanFiles(paths);
+                const deleted = await repo.care.deleteOrphans(paths);
                 toastr?.success(`Удалено файлов: ${deleted}`, DISPLAY_NAME);
                 refreshActive();
             });

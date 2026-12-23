@@ -7,20 +7,16 @@
 import { getCtx, showConfirmModal, showInputModal, log, saveSettings, abortGeneration, escapeHtml, uid } from '../core.js';
 import { editTextModal } from './text-editor.js';
 import { lockBodyScroll, unlockBodyScroll } from './window.js';
-import { addToGallery, deleteGalleryCard } from '../storage.js';
-import { updateCard } from '../gallery-index.js';
-import { makeThumbnailForPath, uploadGeneratedImage, getCharacterImageFolder } from '../native-image-storage.js';
 import { runStage2 } from '../pipeline.js';
-import { createRef, createReferenceFromGalleryCard, listRefs, updateRef, persistPoolOrThrow, releaseRefImage } from '../refs-library.js';
 import { imageToDataUrl, ingestReferenceImage, blobToDataUrl } from '../references.js';
 import { openCropDialog } from './crop-dialog.js';
 import { openFolderSheet } from './folder-picker.js';
-import { createGalleryFolder, listGalleryFolders } from '../gallery-folders.js';
 import { reportFailure, URIS_SCOPES } from '../error-pool.js';
 
 import { canonicalizeNativeImagePath } from '../native-image-path.js';
 import { removeCardFromItems, upsertItem, getSlot, itemKey } from '../inline/store.js';
 import { reconcileVisible } from '../inline/render.js';
+import { repo } from '../repo.js';
 
 /**
  * «Убрать из поста» (2026-11-13): вычеркнуть карточку из каруселей постов
@@ -41,7 +37,7 @@ export async function detachCardFromPosts(card, deps = {}) {
     if (needsCover.length) {
         try {
             const listCards = deps.listCards
-                || (async () => (await import('../gallery-index.js')).listCards({ reconcile: false }));
+                || (async () => repo.cards.list({ reconcile: false }));
             const cards = await listCards({ reconcile: false });
             const byId = new Map((Array.isArray(cards) ? cards : []).map(c => [c.id, c]));
             for (const t of needsCover) {
@@ -218,7 +214,7 @@ export async function toggleFavorite(item, root) {
     if (!item?.id) return false;
     const wanted = !(item.favorite === true);
     try {
-        const updated = await updateCard(item.id, { favorite: wanted });
+        const updated = await repo.cards.patch(item.id, { favorite: wanted });
         if (updated) item.favorite = updated.favorite === true;
     } catch (err) {
         reportFailure({ scope: URIS_SCOPES.gallery, message: 'Избранное: ' + (err?.message || err), toast: true, toastText: 'Не удалось изменить избранное' });
@@ -236,18 +232,18 @@ export async function toggleFavorite(item, root) {
 export async function assignGalleryFolders(item, root) {
     if (!item?.id) return;
     let mutated = false;
-    const folders = await listGalleryFolders();
+    const folders = await repo.galleryFolders.list();
     openFolderSheet({
         title: 'Папки картинки',
         folders,
         selectedIds: Array.isArray(item.folders) ? item.folders : [],
-        onCreate: name => createGalleryFolder(name),
+        onCreate: name => repo.galleryFolders.put(name),
         onToggle: async (folder, isOn) => {
             const set = new Set(Array.isArray(item.folders) ? item.folders : []);
             if (isOn) set.add(folder.id); else set.delete(folder.id);
             const next = [...set];
             try {
-                await updateCard(item.id, { folders: next });
+                await repo.cards.patch(item.id, { folders: next });
                 item.folders = next;
                 mutated = true;
             } catch (err) {
@@ -278,20 +274,20 @@ export async function saveAsReference(item) {
             const uploaded = wantCrop ? await uploadCroppedEntry(item) : await uploadEntryAsRef(item);
             if (uploaded === null) return; // кроп отменён — референс не создаём
             const ref = uploaded.reusedNativePath
-                ? await createReferenceFromGalleryCard(item, { name })
-                : await createRef({ name, imagePath: uploaded.imagePath, ...uploaded.metadata });
-            if (item.prompt && !ref.description) await updateRef(ref.id, { description: item.prompt });
+                ? await repo.refs.fromGalleryCard(item, { name })
+                : await repo.refs.put({ name, imagePath: uploaded.imagePath, ...uploaded.metadata });
+            if (item.prompt && !ref.description) await repo.refs.patch(ref.id, { description: item.prompt });
             toastr?.success('Референс создан: ' + name);
         } else {
-            const refs = await listRefs();
+            const refs = await repo.refs.list();
             if (!refs.length) { toastr?.info('Пул пуст. Создайте через «OK».'); return; }
             const chosen = await showRefPicker('Выберите референс для замены изображения:', refs);
             if (!chosen) return;
             const oldImage = refs.find(r => r.id === chosen)?.imagePath || null;
             const uploaded = await uploadEntryAsRef(item);
-            await updateRef(chosen, { imagePath: uploaded.imagePath, ...uploaded.metadata });
-            await persistPoolOrThrow('заменить');
-            void releaseRefImage(oldImage);
+            await repo.refs.patch(chosen, { imagePath: uploaded.imagePath, ...uploaded.metadata });
+            await repo.refs.persist('заменить');
+            void repo.refs.releaseImage(oldImage);
             toastr?.success('Изображение обновлено');
         }
         saveSettings();
@@ -423,7 +419,7 @@ export async function deleteImage(item, chatId, root) {
     const ctx = getCtx();
     const deleteFile = await confirmDeleteModal(ctx);
     if (deleteFile === null) return false; // cancelled
-    const removed = await deleteGalleryCard(chatId, item.id, { deleteFile });
+    const removed = await repo.cards.deleteFrom(chatId, item.id, { deleteFile });
     // Удалённая карточка отклеивается от каруселей постов (2026-11-13):
     // обложка ← предыдущая, пустой список → оболочка исчезает.
     if (removed !== false) await detachCardFromPosts({ id: item.id });
@@ -527,15 +523,15 @@ async function uploadCroppedEntry(it) {
 export async function cropGalleryImage(item, chatId, root, deps = {}) {
     if (!item?.src) return false;
     const doCrop = deps.crop || openCropDialog;
-    const doUpload = deps.upload || uploadGeneratedImage;
-    const doAdd = deps.add || addToGallery;
-    const doThumb = deps.thumb || makeThumbnailForPath;
+    const doUpload = deps.upload || repo.native.uploadImage;
+    const doAdd = deps.add || repo.cards.addTo;
+    const doThumb = deps.thumb || repo.native.thumbnail;
     try {
         const crop = await doCrop({ source: item.src });
         if (!crop) return false;
         const toDataUrl = deps.dataUrl || blobToDataUrl;
         const dataUrl = await toDataUrl(crop.blob);
-        const folder = getCharacterImageFolder();
+        const folder = repo.native.folder();
         const imagePath = await doUpload(dataUrl, { filename: `uris_crop_${Date.now()}`, ch_name: folder });
         const card = await doAdd(chatId, {
             imagePath,
@@ -549,7 +545,7 @@ export async function cropGalleryImage(item, chatId, root, deps = {}) {
         });
         // Миниатюра — best-effort: без неё сетка рендерит полный файл.
         doThumb(imagePath, { filename: `uris_crop_${card.id}` })
-            .then(thumbPath => updateCard(card.id, { thumbPath }))
+            .then(thumbPath => repo.cards.patch(card.id, { thumbPath }))
             .catch(() => {});
         toastr?.success('Обрезанная копия добавлена в галерею');
         if (root) refreshRoot(root);
@@ -571,9 +567,9 @@ export async function cropReference(item, deps = {}) {
     if (!refId || !item?.src) return false;
     const doCrop = deps.crop || openCropDialog;
     const doIngest = deps.ingest || ingestReferenceImage;
-    const doUpdate = deps.update || updateRef;
-    const doPersist = deps.persist || persistPoolOrThrow;
-    const doRelease = deps.release || releaseRefImage;
+    const doUpdate = deps.update || repo.refs.patch;
+    const doPersist = deps.persist || repo.refs.persist;
+    const doRelease = deps.release || repo.refs.releaseImage;
     // До кропа: item.src — старый путь референса (showSingleImage передаёт
     // ref.imagePath); data-URL освобождать не от чего.
     const oldImage = item.src && !item.src.startsWith('data:') ? item.src : null;
@@ -627,7 +623,7 @@ async function showRefPicker(title, refs) {
 }
 
 async function rebuildRefsFromSnapshot(snapshot) {
-    const poolRefs = await listRefs();
+    const poolRefs = await repo.refs.list();
     const out = [];
     for (const descriptor of snapshot) {
         try {

@@ -29,7 +29,6 @@ import { randomToken } from '../random.js';
 import { resolveChatConfigSnapshot, buildCandidates } from '../pipeline-config.js';
 import { resolvePromptReferenceContext } from '../scene-context.js';
 import { imageToDataUrl } from '../references.js';
-import { withPinnedRefs } from '../refs-library.js';
 import { composeReferencePrompt } from '../reference-binding.js';
 import { generateImageRequest } from '../image-api.js';
 import { recordDiagnosticEvent } from '../diagnostic-events.js';
@@ -37,6 +36,7 @@ import { enqueueAutoLane } from '../autolane.js';
 import { itemKey, getSlot, upsertItem } from './store.js';
 import { sanitizeTriggerList, buildAliasIndex, resolveProfile, buildInlinePrompt } from './triggers.js';
 import { noteQueued, noteRunning, noteFinished, postLabel } from '../ui/queue-log.js';
+import { repo } from '../repo.js';
 
 /** Окно «генерация ещё возможно стартует» для pending без живого requestId, мс.
  * Общее с render.js: computeShellPlan переводит осиротевший pending в error. */
@@ -218,7 +218,7 @@ export async function processJob({ msgId, idx, type, desc }, operation = null) {
             const candidates = await buildCandidates(state.currentChatId || 'current');
             const resolution = await resolvePromptReferenceContext({
                 prompt: plan.prompt, candidates,
-                corrections: await withPinnedRefs({ includedIds: [], excludedIds: [], revision: 0 }),
+                corrections: await repo.refs.withPinned({ includedIds: [], excludedIds: [], revision: 0 }),
             });
             for (const r of resolution.stage2Refs || []) {
                 if (r.bindingMode === 'description') {

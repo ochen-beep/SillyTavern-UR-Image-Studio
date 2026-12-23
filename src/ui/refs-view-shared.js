@@ -9,8 +9,8 @@
  * boilerplate; a shared object every module mutates is the short version.
  */
 import { escapeHtml } from '../core.js';
-import { filterRefsByFolder, filterRefsByFolderTree } from '../refs-library.js';
 import { openCardActionMenu, bindCardContextMenu } from './card-action-menu.js';
+import { repo } from '../repo.js';
 
 /** View state shared by main grid / sidebar / mobile / editor. */
 export const refsView = {
@@ -39,9 +39,9 @@ export const REFS_SEARCH_DEBOUNCE_MS = 150;
 /** Resolve the pool refs visible under the active folder filter. */
 export function refsForActiveFilter(refs, folders) {
     if (refsView.activeFolderFilter === 'all' || refsView.activeFolderFilter === 'none') {
-        return filterRefsByFolder(refs, refsView.activeFolderFilter);
+        return repo.refFolders.filter.refs(refs, refsView.activeFolderFilter);
     }
-    return filterRefsByFolderTree(refs, folders, refsView.activeFolderFilter);
+    return repo.refFolders.filter.tree(refs, folders, refsView.activeFolderFilter);
 }
 
 /** Filter refs by search substring over name and aliases. */

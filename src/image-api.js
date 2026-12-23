@@ -7,9 +7,6 @@ import { invokeImageProvider, validateImageProviderInvocation } from './image-pr
 import { serialize } from './serialize.js';
 import { isCorsProxyAvailable, isCorsOrNetworkError } from './proxy.js';
 import { deliveryHintFor, noteProbe } from './delivery-evidence.js';
-import { materializeImageResult, getCharacterImageFolder, makeThumbnailForPath } from './native-image-storage.js';
-import { addCard, updateCard } from './gallery-index.js';
-import { getTemplate } from './prompt-templates.js';
 import { providerError, assertApiKeyForContract } from './providers/image-base.js';
 import { summarizeReference } from './references.js';
 import { aspectDeviates, reducedRatio } from './aspect-ratio.js';
@@ -17,6 +14,7 @@ import { resolutionShortfall } from './image-dimensions.js';
 import { noteCanvasDowngrade } from './wire-canvas-evidence.js';
 import { getDiagnosticSessionId, hashDiagnosticId, recordDiagnosticEvent, flushDiagnosticEvents } from './diagnostic-events.js';
 import { savePendingBrowserRequest, updatePendingBrowserRequest, discardPendingBrowserRequest, dispatchErrorKnown } from './browser-image-recovery.js';
+import { repo } from './repo.js';
 
 const REQUEST_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
@@ -314,9 +312,9 @@ export async function generateImageRequest(imageConnId, request, onStatus, signa
         });
     }
     try {
-        const characterFolder = getCharacterImageFolder();
+        const characterFolder = repo.native.folder();
         recordDiagnosticEvent({ event: 'materialize-start', stage: 'stage2', requestId: request.requestId, connId: imageConnId, routeId: route.id, modelId: route.modelId, details: { resultKind: result?.kind || typeof result } });
-        const materialized = await materializeImageResult(result, {
+        const materialized = await repo.native.materialize(result, {
             filename: `uris_${request.requestId}`,
             ch_name: characterFolder,
             signal: signal,
@@ -395,9 +393,9 @@ export async function generateImageRequest(imageConnId, request, onStatus, signa
         // frozen at generation time: a later rename or delete of the template
         // must not rewrite the history of renders made with it.
         const templateName = snapshot.templateId
-            ? String((await getTemplate(snapshot.templateId))?.name || '').trim()
+            ? String((await repo.templates.get(snapshot.templateId))?.name || '').trim()
             : '';
-        const galleryEntry = await addCard({
+        const galleryEntry = await repo.cards.put({
             imagePath,
             // Top-level natural dimensions (image-dimensions.js consumes these);
             // provenance.output keeps a sanitized copy for diagnostics only.
@@ -427,8 +425,8 @@ export async function generateImageRequest(imageConnId, request, onStatus, signa
         // or fails the paid generation result. Success is logged too — without
         // it the background pipeline is invisible next to thumbnail-error.
         const thumbnailStartedAt = Date.now();
-        makeThumbnailForPath(imagePath, { filename: `uris_${request.requestId}` })
-            .then(thumbPath => updateCard(galleryEntry.id, { thumbPath }))
+        repo.native.thumbnail(imagePath, { filename: `uris_${request.requestId}` })
+            .then(thumbPath => repo.cards.patch(galleryEntry.id, { thumbPath }))
             .then(() => recordDiagnosticEvent({
                 event: 'thumbnail-done', stage: 'stage2', requestId: request.requestId,
                 outcome: 'ready', durationMs: Date.now() - thumbnailStartedAt,

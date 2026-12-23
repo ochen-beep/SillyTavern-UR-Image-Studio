@@ -8,6 +8,7 @@
 import { state, DISPLAY_NAME, saveSettings, showConfirmModal, error, log, warn } from '../core.js';
 import { reportFailure, URIS_SCOPES } from '../error-pool.js';
 import { refreshActive } from './tabs.js';
+import { repo } from '../repo.js';
 
 let _panelLoaded = false;
 
@@ -77,10 +78,10 @@ function bindSettingsPanel(host, hooks) {
         hooks.onOpenWindow();
     });
     host.querySelector('#uris_export_data').addEventListener('click', () => {
-        void import('../data-port.js').then(m => m.runExport());
+        void repo.backup.export();
     });
     host.querySelector('#uris_import_data').addEventListener('click', async () => {
-        const { runImportInteractive } = await import('../data-port.js');
+        const runImportInteractive = repo.backup.import;
         const result = await runImportInteractive();
         if (result) refreshActive();
     });

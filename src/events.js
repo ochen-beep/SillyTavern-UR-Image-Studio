@@ -17,8 +17,8 @@ import { adoptParentDrafts } from './generation-drafts.js';
 // pays a cold import — a chat switch inside that window must not rebrand the
 // run with the new chat's config.
 import { createChatConfigSnapshot } from './pipeline-config.js';
-import { removeGalleryForChat } from './storage.js';
 import { POST_FILTER, setFilter, getFilter, getLastPostIndex, setCurrentMsgId, isGenerationEligible } from './post-navigator.js';
+import { repo } from './repo.js';
 
 let _bound = false;
 let _onAutomation = null;      // callback: ({chatId,msgId,messageText,templateId,requestedAction}) => Promise<void>
@@ -279,7 +279,7 @@ export function bindEvents(handlers) {
     // расхождение формата означает просто отсутствие GC (старое поведение).
     _onChatDeleted = async (chatName) => {
         try {
-            const removed = await removeGalleryForChat(String(chatName || ''));
+            const removed = await repo.cards.gcChat(String(chatName || ''));
             if (removed > 0) log('CHAT_DELETED: gallery GC removed', removed, 'card(s)');
         } catch (e) {
             warn('CHAT_DELETED: gallery GC failed:', e?.message || e);

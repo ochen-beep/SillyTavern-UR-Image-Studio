@@ -11,8 +11,8 @@ import { recordDiagnosticEvent, hashDiagnosticId } from './diagnostic-events.js'
 import { hashMessage, deepFreezeSnapshot } from './generation-drafts.js';
 import { resolveChatConfigSnapshot } from './pipeline-config.js';
 import { runStage2ForDraft } from './pipeline-stage2.js';
-import { STUDIO_CHAT_ID } from './studio-scope.js';
 import { noteQueued, noteRunning, noteFinished } from './ui/queue-log.js';
+import { repo } from './repo.js';
 
 // ── Queue: explicit source identity and action ──
 
@@ -65,7 +65,7 @@ export async function createQueueItem({ chatId, msgId, messageText, requestedAct
         templateId: templateId || null,
         chatConfig,
         enqueuedAt: now(),
-        ...(chatId === STUDIO_CHAT_ID ? { messageText: String(messageText || '') } : {}),
+        ...(chatId === repo.studio.CHAT_ID ? { messageText: String(messageText || '') } : {}),
         ...(submissionSnapshot ? { submission: submissionSnapshot } : {}),
     };
     recordDiagnosticEvent({
@@ -129,7 +129,7 @@ function finishItem(queueId, status, detail = '') {
 
 /** Подпись строки очереди: пост, из которого пришла генерация. */
 function queueLabel(item) {
-    return item?.chatId === STUDIO_CHAT_ID ? 'Студия' : `Пост #${Number(item?.msgId) + 1}`;
+    return item?.chatId === repo.studio.CHAT_ID ? 'Студия' : `Пост #${Number(item?.msgId) + 1}`;
 }
 
 // Элемент, который прямо сейчас исполняется очередью (уже вынут из
@@ -150,7 +150,7 @@ async function processQueue() {
                 // Studio items keep the text captured at enqueue time: there is
                 // no source message, and their scope does not go stale when the
                 // user opens another chat while the queue runs.
-                const isStudioItem = item.chatId === STUDIO_CHAT_ID;
+                const isStudioItem = item.chatId === repo.studio.CHAT_ID;
                 const messageText = isStudioItem
                     ? (item.messageText || '')
                     : (ctx.chat?.[item.msgId]?.mes || '');
@@ -337,7 +337,7 @@ export function cancelQueuedItem(queueId) {
  */
 export function cancelForeignQueueItems(currentChatId) {
     const foreign = state.queue.filter(({ item }) =>
-        item.chatId !== STUDIO_CHAT_ID && item.chatId !== currentChatId);
+        item.chatId !== repo.studio.CHAT_ID && item.chatId !== currentChatId);
     if (!foreign.length) return 0;
     const ids = new Set(foreign.map(entry => entry.queueId));
     state.queue = state.queue.filter(entry => !ids.has(entry.queueId));
@@ -365,7 +365,7 @@ export function cancelForeignQueueItems(currentChatId) {
  * @returns {Promise<object|null>}
  */
 export async function resubmitQueueRow(retry, deps = {}) {
-    const messageText = retry.chatId === STUDIO_CHAT_ID
+    const messageText = retry.chatId === repo.studio.CHAT_ID
         ? String(retry.messageText || '')
         : (getCtx().chat?.[retry.msgId]?.mes || '');
     const item = await createQueueItem({

@@ -25,6 +25,7 @@ import { hashMessage } from '../generation-drafts.js';
 import { collectManualView, manualStatus, manualItems, carouselLightboxItems, placementRef } from './carousel.js';
 import { showSingleImage, showLightbox } from '../ui/lightbox.js';
 import { reconcileManualShells } from './render-manual.js';
+import { repo } from '../repo.js';
 
 export const SHELL_ATTR = 'data-uris-inl';
 export const STATUS_ATTR = 'data-uris-status';
@@ -400,7 +401,7 @@ async function cardsByIds(ids) {
     const wanted = new Set((Array.isArray(ids) ? ids : []).filter(Boolean));
     if (!wanted.size) return new Map();
     try {
-        const load = _loadCards || (async () => (await import('../gallery-index.js')).listCards({ reconcile: false }));
+        const load = _loadCards || (async () => repo.cards.list({ reconcile: false }));
         const cards = await load();
         const byId = new Map();
         for (const card of Array.isArray(cards) ? cards : []) {

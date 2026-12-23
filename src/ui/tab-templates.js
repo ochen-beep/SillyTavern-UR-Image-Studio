@@ -1,7 +1,6 @@
 // @ts-check
 /** Templates tab: instruction templates only. */
 import { state, escapeHtml, showConfirmModal, showInputModal, error } from '../core.js';
-import { listTemplates, saveTemplate, deleteTemplate, createInstructionTemplate, reorderTemplates, importTemplates } from '../prompt-templates.js';
 import { patchChatConfig } from '../chat-binding.js';
 import { refreshActive } from './tabs.js';
 import { reportFailure, URIS_SCOPES } from '../error-pool.js';
@@ -13,6 +12,7 @@ import {
     dedupeFileNames, downloadBlob, loadJsZip,
 } from '../template-transfer.js';
 import { recordDiagnosticEvent } from '../diagnostic-events.js';
+import { repo } from '../repo.js';
 
 /** @param {HTMLElement} root */
 export function render(root) {
@@ -45,7 +45,7 @@ async function renderActions(root) {
                     // Refused write (readonly store) returns null instead of
                     // throwing — surface it through the catch below, or the
                     // click becomes a silent no-op.
-                    const created = await createInstructionTemplate({ name: 'Новый instruction' });
+                    const created = await repo.templates.createInstruction({ name: 'Новый instruction' });
                     if (!created) throw new Error('хранилище не сохранило шаблон (read-only сессия)');
                     refreshActive();
                 } else if (button.dataset.createType === 'description') {
@@ -94,7 +94,7 @@ async function runImport(files) {
             toastr?.warning(failed ? `Шаблоны не распознаны: файлов с ошибками ${failed}` : 'В выбранных файлах нет шаблонов');
             return;
         }
-        const existing = await listTemplates();
+        const existing = await repo.templates.list();
         const conflicts = drafts.filter(draft => existing.some(template => template.name.trim().toLowerCase() === draft.name.trim().toLowerCase()));
         let policy = 'copy';
         if (conflicts.length) {
@@ -108,7 +108,7 @@ async function runImport(files) {
             )) ? 'overwrite' : 'copy';
         }
         const { toCreate, toOverwrite } = planImport(existing, drafts, policy);
-        const persisted = await importTemplates(toCreate, { overwrite: toOverwrite });
+        const persisted = await repo.templates.importAll(toCreate, { overwrite: toOverwrite });
         if (persisted === null) throw new Error('хранилище не сохранило шаблоны (read-only сессия)');
         toastr?.success(`Импортировано: новых ${toCreate.length}, перезаписано ${toOverwrite.length}${failed ? `, ошибок ${failed}` : ''}`);
         refreshActive();
@@ -120,7 +120,7 @@ async function runImport(files) {
 
 async function runExportAll() {
     try {
-        const templates = await listTemplates();
+        const templates = await repo.templates.list();
         if (!templates.length) {
             toastr?.info('Нет шаблонов для экспорта');
             return;
@@ -155,7 +155,7 @@ let _listRenderEpoch = 0;
 async function renderList(root) {
     const epoch = ++_listRenderEpoch;
     const host = root.querySelector('#urisTemplatesList');
-    const templates = await listTemplates();
+    const templates = await repo.templates.list();
     if (_listRenderEpoch !== epoch || root.__urisTabId !== 'templates' || !host?.isConnected) return;
     host.innerHTML = templates.map(renderTemplateCard).join('');
     bindCards(host);
@@ -166,7 +166,7 @@ async function renderList(root) {
             const [moved] = ordered.splice(from, 1);
             ordered.splice(to, 0, moved);
             try {
-                await reorderTemplates(ordered);
+                await repo.templates.reorder(ordered);
                 refreshActive();
             } catch (e) {
                 reportFailure({ scope: URIS_SCOPES.templates, message: 'Порядок шаблонов: ' + (e?.message || e), toast: true });
@@ -213,7 +213,7 @@ function bindCards(host) {
             type: 'instruction',
             instruction: card.querySelector('.uris-instruction')?.value || '',
         });
-        const save = async () => { await saveTemplate(collect()); };
+        const save = async () => { await repo.templates.put(collect()); };
         // Expanded editor (ST-style maximized_textarea popup). Direct save()
         // instead of dispatching 'change': the card-level save listens for
         // bubbled change events, which the fake-dom tests don't propagate.
@@ -229,7 +229,7 @@ function bindCards(host) {
         let saveTimer;
         card.addEventListener('input', () => {
             clearTimeout(saveTimer);
-            saveTimer = setTimeout(async () => { await saveTemplate({ id, ...collect() }); }, 400);
+            saveTimer = setTimeout(async () => { await repo.templates.put({ id, ...collect() }); }, 400);
         });
         card.querySelector('.uris-preset-card-header')?.addEventListener('click', event => {
             if (event.target.closest('input, button, select, textarea')) return;
@@ -237,7 +237,7 @@ function bindCards(host) {
             const willClose = !body?.hidden;
             if (body) body.hidden = willClose;
             card.classList.toggle('uris-collapsed', willClose);
-            saveTemplate({ ...collect(), collapsed: willClose });
+            repo.templates.put({ ...collect(), collapsed: willClose });
         });
         // Rename via the ST input popup (same flow as gallery folders): the old
         // inline header input stretched over the whole header row and committed
@@ -248,7 +248,7 @@ function bindCards(host) {
             if (!name || name === current) return;
             const nameEl = card.querySelector('.uris-name');
             if (nameEl) nameEl.textContent = name;
-            await saveTemplate({ ...collect(), name });
+            await repo.templates.put({ ...collect(), name });
             toastr?.success(`Переименовано: ${name}`);
             refreshActive();
         });
@@ -274,7 +274,7 @@ function bindCards(host) {
         card.querySelector('.uris-template-clone')?.addEventListener('click', async () => {
             const current = collect();
             const name = String(current.name || '').trim() || 'Шаблон';
-            const created = await createInstructionTemplate({ name: `${name} (копия)`, instruction: current.instruction });
+            const created = await repo.templates.createInstruction({ name: `${name} (копия)`, instruction: current.instruction });
             if (!created) return;
             toastr?.success(`Скопировано: ${created.name}`);
             refreshActive();
@@ -293,7 +293,7 @@ function bindCards(host) {
         });
         card.querySelector('.uris-del')?.addEventListener('click', async () => {
             if (!await showConfirmModal('Удалить шаблон?')) return;
-            await deleteTemplate(id);
+            await repo.templates.delete(id);
             if (state.activeTemplateId === id) {
                 state.activeTemplateId = null;
                 await patchChatConfig({ templateId: null });
@@ -319,7 +319,7 @@ async function createTemplateFromDescription() {
     if (!parsed || typeof parsed.name !== 'string' || typeof parsed.instruction !== 'string') {
         throw new Error('Template description returned invalid JSON');
     }
-    const created = await createInstructionTemplate({ name: parsed.name || 'Из описания', instruction: parsed.instruction });
+    const created = await repo.templates.createInstruction({ name: parsed.name || 'Из описания', instruction: parsed.instruction });
     if (!created) throw new Error('хранилище не сохранило шаблон (read-only сессия)');
     refreshActive();
 }

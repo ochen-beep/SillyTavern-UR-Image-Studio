@@ -8,10 +8,10 @@
 import { state, escapeHtml, normalizeSeed, VALID_IMAGE_SIZES } from '../core.js';
 import { POST_FILTER, getFilter } from '../post-navigator.js';
 import { hashMessage, normalizeTemplateSelection, resolveDraftTemplateId } from '../generation-drafts.js';
-import { STUDIO_CHAT_ID } from '../studio-scope.js';
 import { detectModelFamily, VALID_PARAMS } from '../dispatch-plan.js';
 import { supportedAspectRatiosFor, supportedImageSizesFor, seedFieldFor } from '../image-model-capabilities.js';
 import { renderAmbiguitiesMarkup } from './tab-generate-refs.js';
+import { repo } from '../repo.js';
 
 // ── Prompt-first pure view helpers ──
 
@@ -47,7 +47,7 @@ export function buildGenerateViewModel({ draft, snapshot, referenceResolution, a
     const currentHash = hashMessage(messageText);
     // The studio scene text is an editable input, not a source message — there
     // is no "original" it could drift from, so the stale badge never applies.
-    const isStale = normalizedDraft.chatId !== STUDIO_CHAT_ID
+    const isStale = normalizedDraft.chatId !== repo.studio.CHAT_ID
         && normalizedDraft.messageHash !== currentHash;
     const { stage1Action, canGenerateImage } = decidePromptActions(normalizedDraft);
     const isRunning = normalizedDraft.stage1?.status === 'running' || normalizedDraft.stage2?.status === 'running';
