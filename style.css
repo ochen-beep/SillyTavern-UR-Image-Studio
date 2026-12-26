@@ -2,6 +2,7 @@
 
 
 /* Component sheets — import order preserves the original section order. */
+@import url('styles/base.css');
 @import url('styles/launcher.css');
 @import url('styles/connections.css');
 @import url('styles/generate.css');
@@ -12,10 +13,11 @@
 @import url('styles/overlays.css');
 
 /* ── Design tokens ──
-   Visual system based on the Figma design mock. The palette stays adaptive:
-   the --uris-accent color refers to --SmartThemeQuoteColor, so in any ST theme
-   the tab/chip/button highlights follow the theme color. Surfaces and borders
-   are neutral grays compatible with any accent. */
+   Form/geometry tokens are fixed (mockup direction): control heights, radii,
+   hairline borders, focus ring, rhythm. Color tokens are fallbacks for the
+   default dark palette; src/ui/theme-tokens.js derives the live palette from
+   the active SillyTavern theme (dark/light/translucent) and writes the same
+   --uris-* names to documentElement.style. Components must only read tokens. */
 :root {
     --uris-label-w: 90px;
 
@@ -39,68 +41,59 @@
     --uris-z-lightbox: 5000;
     --uris-z-modal-top: 5100;
 
-    /* Surfaces (neutral gray) */
-    --uris-bg: #1c1c1c;
-    --uris-surface-header: #141414;
-    --uris-surface-tabs: #1a1a1a;
-    --uris-surface-card: #1e1e1e;
-    --uris-surface-btn: #252525;
-    --uris-surface-btn-hover: #2d2d2d;
+    /* Surfaces — default dark fallback; overridden from the ST theme at runtime. */
+    --uris-bg: #1b1d1e;
+    --uris-surface-header: #131516;
+    --uris-surface-tabs: #131516;
+    --uris-surface-card: #202324;
+    --uris-surface-btn: #272b2c;
+    --uris-surface-btn-hover: #303536;
 
-    /* Borders. --uris-border-soft is the section-divider tier: #2a2a2a melted
-       into --uris-bg (#1c1c1c) and section blocks blurred into each other.
-       #3a3a3a keeps the divider quieter than the control-border tier
-       (--uris-border was #3a3a3a too, now #454545). */
-    --uris-border: #454545;
-    --uris-border-soft: #3a3a3a;
+    /* Hairline borders */
+    --uris-border: rgba(255, 255, 255, .14);
+    --uris-border-soft: rgba(255, 255, 255, .075);
 
-    /* Text. --uris-text-dim is the hint tier (disabled affordances, quiet
-       counters); #666 gave 3.0:1 on --uris-bg — below WCAG AA for the 10px
-       hints. #8a8a8a gives ~4.6:1, hints read without squinting. */
-    --uris-text-strong: #d4d4d4;
-    --uris-text-mut: #888;
-    --uris-text-dim: #8a8a8a;
+    /* Text */
+    --uris-text-strong: #e8ecea;
+    --uris-text-mut: #9aa4a1;
+    --uris-text-dim: #8a9491;
 
-    /* Accent — adaptive to the ST theme. ST stores --SmartThemeQuoteColor as
-       the theme's quote_text_color, which carries alpha (e.g. rgba(103,238,181,.76)).
-       Alpha is intended for quote text; as a solid fill (.uris-btn-primary)
-       it lets the light textarea/pole background through and the white label
-       stops reading. Mix against white so the accent is always opaque. */
-    --uris-accent: color-mix(in srgb, var(--SmartThemeQuoteColor, #5a9e3a) 100%, white);
-    --uris-accent-soft:  color-mix(in srgb, var(--uris-accent) 18%, transparent);
-    --uris-accent-line:  color-mix(in srgb, var(--uris-accent) 45%, transparent);
-    --uris-accent-hover: color-mix(in srgb, var(--uris-accent) 28%, transparent);
+    /* Accent */
+    --uris-accent: #7fe0ba;
+    --uris-accent-ink: #0d211a;
+    --uris-accent-soft: rgba(127, 224, 186, .12);
+    --uris-accent-line: rgba(127, 224, 186, .38);
+    --uris-accent-hover: rgba(127, 224, 186, .18);
 
     /* Error states */
-    --uris-err: #e05050;
-    --uris-err-bg: #1e1010;
-    --uris-err-border: #4a2020;
-    --uris-err-soft:  color-mix(in srgb, var(--uris-err) 12%, transparent);
-    --uris-err-line:  color-mix(in srgb, var(--uris-err) 35%, transparent);
-    --uris-err-hover: color-mix(in srgb, var(--uris-err) 25%, transparent);
+    --uris-err: #f08a8a;
+    --uris-err-soft: rgba(240, 138, 138, .12);
+    --uris-err-line: rgba(240, 138, 138, .38);
+    --uris-err-hover: rgba(240, 138, 138, .20);
 
-    /* Warnings — adaptive to ST --warning-color, one amber for the whole
-       system (there used to be three: #fc6 / #e6b800 / var(--warning-color)). */
-    --uris-warn: var(--warning-color, #e6b800);
-    --uris-warn-soft: color-mix(in srgb, var(--uris-warn) 12%, transparent);
-    --uris-warn-line: color-mix(in srgb, var(--uris-warn) 35%, transparent);
+    /* Warnings */
+    --uris-warn: #e7c15d;
+    --uris-warn-soft: rgba(231, 193, 93, .12);
+    --uris-warn-line: rgba(231, 193, 93, .38);
 
-    /* Rhythm */
-    --uris-radius: 4px;
-    --uris-radius-card: 6px;
+    /* Rhythm / shape (fixed mockup scale) */
+    --uris-radius: 8px;
+    --uris-radius-card: 12px;
     --uris-radius-pill: 999px;
     /* "Chrome" radius: the window itself and dialogs above it (picker, mobile sheets). */
-    --uris-radius-window: 10px;
-    --uris-gap: 6px;
-    --uris-pad: 8px;
+    --uris-radius-window: 15px;
+    --uris-gap: 8px;
+    --uris-pad: 10px;
+    --uris-border-w: 1px;
+    --uris-focus-w: 2px;
+    --uris-control-h-sm: 30px;
+    --uris-control-h: 34px;
+    --uris-control-h-lg: 38px;
 
-    /* Font size for the tab body (mock — more compact than the old 13px).
-       --uris-font-scale is the "Font size" multiplier from the Settings tab
-       (a second control next to --uris-scale): text and icon sizes scale
-       through these variables. em sizes (.uris_hint etc.) scale by inheritance
-       from window/components. Outside the tokens remain only display glyphs
-       (the large "+" of add tiles, the mobile "back" arrow) and
-       .uris-error-badge — its literals are pinned by tests/badge-css.test.js. */
+    /* Font size for the tab body. --uris-font-scale is the "Font size"
+       multiplier from the Settings tab: text and icon sizes scale through
+       these variables. Outside the tokens remain only display glyphs (the
+       large "+" of add tiles, the mobile "back" arrow). */
     --uris-font-scale: 1;
     --uris-font: calc(12px * var(--uris-font-scale, 1));
     --uris-font-sm: calc(11px * var(--uris-font-scale, 1));
@@ -109,31 +102,25 @@
     --uris-icon: calc(16px * var(--uris-font-scale, 1));
 
     /* Opacities: four steps instead of a scatter of .35–.9 (dimming icons,
-       disabled elements, muted text, "half-hidden"). Icons — var(--uris-icon),
-       the light white hover veil — var(--uris-tint-hover). */
+       disabled elements, muted text, "half-hidden"). */
     --uris-o-40: .4;
     --uris-o-50: .5;
     --uris-o-70: .7;
     --uris-o-85: .85;
-    --uris-tint-hover: rgba(255, 255, 255, .03);
-}
+    --uris-tint-hover: rgba(255, 255, 255, .045);
 
-/* Fallback for old WebViews without color-mix (Chromium <111): tints cannot
-   be derived from the live accent — roll back to the green/red fallback
-   (previous behavior). --uris-accent/--uris-warn themselves are plain var()
-   references, they work everywhere; only the derived color-mix values roll
-   back. */
-@supports not (color: color-mix(in srgb, red, blue)) {
-    :root {
-        --uris-accent-soft:  rgba(90, 158, 58, 0.18);
-        --uris-accent-line:  rgba(90, 158, 58, 0.45);
-        --uris-accent-hover: rgba(90, 158, 58, 0.28);
-        --uris-err-soft:  rgba(224, 80, 80, 0.12);
-        --uris-err-line:  rgba(224, 80, 80, 0.35);
-        --uris-err-hover: rgba(224, 80, 80, 0.25);
-        --uris-warn-soft: rgba(204, 153, 0, 0.12);
-        --uris-warn-line: rgba(204, 153, 0, 0.35);
-    }
+    /* Media overlays / image captions: intentionally independent from the
+       theme (white text over a dark scrim on top of a photo). */
+    --uris-on-image: #ffffff;
+    --uris-scrim: rgba(0, 0, 0, .6);
+    --uris-scrim-strong: rgba(0, 0, 0, .82);
+    --uris-fav: #f5b83d;
+
+    /* Elevation / scrim */
+    --uris-backdrop: rgba(7, 9, 9, .68);
+    --uris-shadow-window: 0 24px 70px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .35);
+    --uris-shadow-pop: 0 18px 50px rgba(0, 0, 0, .45);
+    --uris-shadow-fab: 0 4px 16px rgba(0, 0, 0, .35);
 }
 
 
@@ -153,33 +140,26 @@
        clamp stays the exact enforcer — this only bounds the worst case. */
     min-width: min(320px, 100%); min-height: min(360px, 100%);
     max-width: 100%; max-height: 100%;
-    /* Force an opaque background. We used to take --SmartThemeBlurTintColor
-       (with a --uris-bg fallback), but in transparent ST themes that tint is
-       an rgba with low alpha and the fallback never fires (the variable is
-       set). The window turned "glassy", and since backdrop-filter is absent
-       and the content containers (.uris-body, accordions, .uris-gen-params,
-       .uris-refs-grid-wrap) have no background of their own, the chat showed
-       through. Pin the opaque --uris-bg, same as header/tabs/cards. */
+    /* The palette comes from --uris-* tokens. In ST, theme-tokens.js flattens
+       the theme's BlurTintColor to an opaque --uris-bg before mount, so the
+       chat cannot show through translucent themes while the window still
+       follows light/dark themes. */
     box-sizing: border-box;
     background: var(--uris-bg);
-    /* Text — our constant token, not --SmartThemeBodyColor: the window
-       background is pinned dark (see above), while light themes' BodyColor is
-       tuned for a light background (MEMO gave 4.0:1 — below WCAG AA). On dark
-       themes there is no difference: there BodyColor ≈ --uris-text-strong. */
     color: var(--uris-text-strong);
-    border: 1px solid var(--SmartThemeBorderColor, var(--uris-border-soft));
+    border: var(--uris-border-w) solid var(--uris-border);
     border-radius: var(--uris-radius-window); z-index: var(--uris-z-window);
     display: flex; flex-direction: column;
-    box-shadow: 0 10px 40px rgba(0,0,0,.5);
+    box-shadow: var(--uris-shadow-window);
     overflow: hidden;
     font-size: var(--uris-font);
 }
 .uris-window.uris-hidden { display: none; }
 .uris-header {
-    display: flex; align-items: center;
-    padding: 8px 12px; cursor: move; user-select: none;
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 12px; cursor: move; user-select: none;
     background: var(--uris-surface-header); flex-shrink: 0;
-    border-bottom: 1px solid var(--uris-border-soft);
+    border-bottom: var(--uris-border-w) solid var(--uris-border-soft);
     /* The drag gesture belongs to the window, not the page scroll: without
        this a finger on the header scrolls the chat under the window (pointer
        handler in window.js). On mobile the window is fullscreen and does not
@@ -187,39 +167,59 @@
        `#urisWindow.uris-mobile .uris-header { touch-action: pan-y }`. */
     touch-action: none;
 }
-/* Header without a title: the left side stays empty — room for future
-   elements; actions stay at the right edge no matter what appears on the left. */
-.uris-header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.uris-icon-btn { background: none; border: none; color: inherit; cursor: pointer; font-size: var(--uris-icon); padding: 2px 6px; }
+/* Tabs sit in the header row on the left; actions stay at the right edge no
+   matter what appears on the left. */
+.uris-header-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; }
+.uris-icon-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: var(--uris-control-h-sm); height: var(--uris-control-h-sm); padding: 0 6px;
+    background: none; border: none; border-radius: var(--uris-radius);
+    color: var(--uris-text-mut); cursor: pointer; font-size: var(--uris-icon);
+    transition: color .14s, background .14s;
+}
 /* The header "✕" was the only button without its own hover rule and was dead
    on hover; the QUEUE/INFO badges are excluded — they react via opacity. */
 .uris-icon-btn:not(.uris-error-badge):hover { color: var(--uris-text-strong); background: var(--uris-surface-btn); border-radius: var(--uris-radius); }
 
-/* ── Tabs ── */
-/* The bar is a horizontal scroll container on desktop too, not only in the
-   mobile media query: tabs (flex:1) do not shrink below min-content, and in a
-   narrow floating window they overflow the bar. With overflow-x: visible they
-   were clipped by .uris-window { overflow: hidden } — trailing tabs were
+/* ── Tabs (header row) ── */
+/* Tabs share the header row with the badges (mockup): the separate tab row
+   cost vertical space. Compact tabs sit left-aligned at their natural width
+   (flex: 0 1 auto), yet the bar is still a horizontal scroll container: in a
+   narrow floating window the captions overflow, and with overflow-x: visible
+   they were clipped by .uris-window { overflow: hidden } — trailing tabs were
    unreachable, and neither the wheel nor bar drag moved it. The scrollbar is
    hidden (same as .uris-scroll-x and the mobile block below): on desktop the
    bar turns with the wheel and drag-to-scroll (src/ui/tab-bar-scroll.js), on
-   touch — with a native swipe. When everything fits, auto shows no scrollbar
-   and the layout does not change. */
+   touch — with a native swipe. min-width: 0 lets the bar shrink inside the
+   header (actions keep their width) so the surplus goes into the scroll.
+   When everything fits, auto shows no scrollbar and the layout does not
+   change. */
 .uris-tabs {
-    display: flex; flex-shrink: 0; border-bottom: 1px solid var(--uris-border-soft); background: var(--uris-surface-tabs);
+    display: flex; align-items: center; gap: 2px;
+    flex: 0 1 auto; min-width: 0;
+    /* offsetParent for tabs.js scrollActiveTabIntoView: it compares a tab's
+       offsetLeft against the bar's scrollLeft, so the bar must be the
+       offset parent (it is inset inside the header now). */
+    position: relative;
     overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
 }
 .uris-tabs::-webkit-scrollbar { display: none; }
 
+/* Compact tab buttons (mockup direction): left-aligned pills with a hover
+   tint, an active background and a bottom accent indicator instead of
+   equal-width full-row tabs. */
 .uris-tab {
-    flex: 1; padding: 8px 4px; background: none; border: none; color: var(--uris-text-mut);
-    cursor: pointer; border-bottom: 2px solid transparent; font-size: var(--uris-font);
+    flex: 0 0 auto; position: relative;
+    display: inline-flex; align-items: center;
+    height: var(--uris-control-h-sm); padding: 0 10px;
+    background: none; border: none; border-radius: var(--uris-radius);
+    color: var(--uris-text-mut); cursor: pointer; font-size: var(--uris-font);
     /* nowrap: without it a tab's min-content = the longest WORD, and in a
        narrow window captions wrapped onto two lines, inflating the bar's
        height. With nowrap a tab keeps its width by the whole caption and the
        surplus goes into the bar's scroll. */
     white-space: nowrap;
-    transition: color .12s, border-color .12s;
+    transition: color .14s, background .14s;
     /* ST themes with a global `button { pointer-events: none }` reset (with a
        whitelist only under .menu_button/.view_button etc.) kill clicks on our
        tabs — the tab has no ST class, only `uris-tab`. Raise pointer-events
@@ -228,8 +228,12 @@
        needed: specificity .uris-tab > button. */
     pointer-events: auto;
 }
-.uris-tab:hover { color: var(--uris-text-strong); }
-.uris-tab.uris-tab-active { border-bottom-color: var(--uris-accent); color: var(--uris-text-strong); font-weight: 600; }
+.uris-tab:hover { color: var(--uris-text-strong); background: var(--uris-tint-hover); }
+.uris-tab.uris-tab-active { color: var(--uris-text-strong); font-weight: 600; background: var(--uris-surface-btn); }
+.uris-tab.uris-tab-active::after {
+    content: ""; position: absolute; left: 10px; right: 10px; bottom: 2px;
+    height: 2px; border-radius: 2px; background: var(--uris-accent);
+}
 
 /* The same class of ST-theme problems as pointer-events above, but for
    scrolling: a theme with `button { touch-action: none }` kills a swipe
@@ -296,10 +300,8 @@
 .uris-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .uris-row label { min-width: var(--uris-label-w, 90px); font-size: var(--uris-font-sm); color: var(--uris-text-mut); opacity: var(--uris-o-85); }
 .uris-row .text_pole { flex: 1; min-width: 0; }
-/* Inputs inside the window sit on our fixed dark surfaces — pin their text to
-   the URIS token: the ST class .text_pole hardcodes --SmartThemeBodyColor,
-   and light themes tune it for a light background (MEMO gave 4.0:1 on our
-   dark background — below WCAG AA). */
+/* Inputs inside the window use the adaptive text token; ST's .text_pole
+   hardcodes --SmartThemeBodyColor, which may belong to a different surface. */
 .uris-window .text_pole { color: var(--uris-text-strong); }
 /* Pin the controls' font size to the base token: ST gives select/textarea
    --mainFontSize (usually 15px), and without this rule selects look larger
@@ -357,7 +359,7 @@
 /* ── Resizer ── */
 .uris-resizer {
     position: absolute; right: 0; bottom: 0; width: 16px; height: 16px;
-    cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.3) 50%);
+    cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--uris-border) 50%);
     /* Same contract as the header: the resize gesture (pointer, window.js)
        must not fall into page scroll. On mobile the resizer is hidden. */
     touch-action: none;

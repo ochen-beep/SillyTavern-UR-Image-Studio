@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>URIS — style lab</title>
+    <link rel="stylesheet" href="../manual/st-assets/st-style.css">
+    <link rel="stylesheet" href="../../style.css">
+    <style>
+        html, body { margin: 0; padding: 0; }
+        body { padding: 24px; background: #0d0f10; }
+        .lab-wrap { max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+        .lab-label { font: 11px/1.4 ui-monospace, Consolas, monospace; letter-spacing: .08em;
+            text-transform: uppercase; color: #8b9592; margin-bottom: 6px; }
+        /* The lab renders the real window chrome in flow instead of fixed. */
+        .lab-window { position: relative !important; inset: auto !important; width: 100% !important;
+            height: auto !important; min-width: 0 !important; min-height: 0 !important;
+            max-height: none !important; max-width: none !important; }
+        .lab-window .uris-header { cursor: default; }
+        .lab-window .uris-body { overflow: visible; display: flex; flex-direction: column; gap: 14px; }
+        .lab-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .lab-col { display: flex; flex-direction: column; gap: 8px; }
+        .lab-static-panel { position: static !important; max-height: none !important; width: auto !important; }
+        .lab-static-menu { position: static !important; }
+        .lab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+        .lab-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+        .lab-refs-box { height: 420px; border: 1px solid var(--uris-border-soft); border-radius: var(--uris-radius-card); overflow: hidden; }
+    </style>
+</head>
+<body>
+<div class="lab-wrap">
+
+    <div>
+        <div class="lab-label">Window / header / tabs</div>
+        <div class="uris-window lab-window">
+            <div class="uris-header" id="urisHeader">
+                <div class="uris-tabs" id="urisTabs">
+                    <button class="uris-tab" type="button">API</button>
+                    <button class="uris-tab" type="button">Референсы</button>
+                    <button class="uris-tab uris-tab-active" type="button">Генерация</button>
+                    <button class="uris-tab" type="button">Галерея</button>
+                    <button class="uris-tab" type="button">Шаблоны</button>
+                    <button class="uris-tab" type="button">Настройки</button>
+                </div>
+                <div class="uris-header-actions">
+                    <button class="uris-icon-btn uris-error-badge" type="button">QUEUE <span class="uris-error-count">2</span></button>
+                    <button class="uris-icon-btn uris-error-badge uris-error-badge--idle" type="button">INFO <span class="uris-error-count">0</span></button>
+                    <button class="uris-icon-btn" type="button" aria-label="Свернуть">✕</button>
+                </div>
+            </div>
+            <div class="uris-body">
+                <div class="lab-row">
+                    <button class="btn-like uris-btn uris-btn-primary" type="button">Сгенерировать</button>
+                    <button class="uris-btn uris-btn-ghost" type="button">Построить промпт</button>
+                    <button class="uris-btn uris-btn-outline" type="button">+ Референс</button>
+                    <button class="uris-btn uris-btn-subtle" type="button">Заменить</button>
+                    <button class="uris-btn uris-btn-confirm" type="button">Применить</button>
+                    <button class="uris-btn uris-btn-danger" type="button">Удалить</button>
+                    <button class="uris-btn uris-btn-ghost" type="button" disabled>Недоступно</button>
+                    <button class="uris-icon-btn" type="button" aria-label="Закрыть">✕</button>
+                    <button class="uris-expand-btn" type="button" aria-label="Развернуть">⤢</button>
+                </div>
+
+                <div class="uris-gen">
+                    <div class="uris-postnav">
+                        <button class="uris-postnav-btn" type="button">‹</button>
+                        <div class="uris-postnav-info">Пост #16 (AI): Глава 8 — 11 июня 2025 года, среда, 08:10 …</div>
+                        <button class="uris-postnav-btn" type="button">›</button>
+                        <button class="uris-postnav-btn uris-follow-toggle is-active" type="button">♺</button>
+                    </div>
+                    <div class="uris-prompt-card">
+                        <textarea class="text_pole uris-prompt-area" rows="4" placeholder="Промпт картинки">Хиёри стоит у окна в старом киотском доме, за окном летний ливень, мягкий рассеянный свет</textarea>
+                        <div class="uris-gen-actions">
+                            <button class="uris-btn uris-btn-ghost" type="button">Построить промпт</button>
+                            <button class="uris-btn uris-btn-ghost" type="button">Вставить шаблон</button>
+                            <button class="uris-btn uris-btn-primary" type="button">Сгенерировать</button>
+                        </div>
+                    </div>
+                    <div class="uris-gen-params">
+                        <span class="uris-param"><span class="uris-param-label">Стороны</span><button class="uris-aspect-trigger" type="button"><span class="uris-aspect-trigger-label">3:4</span><span class="uris-aspect-trigger-caret" aria-hidden="true">▾</span></button></span>
+                        <span class="uris-param"><span class="uris-param-label">Модель</span><select class="text_pole"><option>gpt-image-1.5</option></select></span>
+                        <span class="uris-param"><span class="uris-param-label">Seed</span><input class="text_pole uris-w-num" type="number" placeholder="случайный"></span>
+                    </div>
+                    <div class="uris-refs-panel">
+                        <div class="uris-refs-panel-head"><span class="uris-refs-status-label">Референсы</span><span class="uris-draft-stale">исходное сообщение изменилось</span></div>
+                        <div class="uris-refs-keywords">
+                            <div class="uris-refs-keywords-row"><span class="uris-refs-keywords-label">Сцена:</span><span class="uris-refs-keyword-chip">Хиёри <small>0.8</small></span><span class="uris-refs-keyword-chip">дом <small>0.5</small></span></div>
+                        </div>
+                        <div class="uris-refs-panel-preview">
+                            <div class="uris-refs-strip">
+                                <div class="uris-ref-chip-preview"><img class="lab-img" alt="ref" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='160'%3E%3Crect width='120' height='160' fill='%233d5a52'/%3E%3C/svg%3E"></div>
+                                <button class="uris-refs-add-tile" type="button">+</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lab-grid">
+                    <div class="uris-preset-card uris-server-connection uris-server-active">
+                        <div class="uris-preset-card-header">
+                            <button class="uris-server-status uris-status-green" type="button"></button>
+                            <div class="uris-name">Клод-Прокси на фри</div>
+                            <span class="uris-server-route-summary">OpenAI Images</span>
+                        </div>
+                        <div class="uris-preset-card-body">
+                            <div class="uris-row"><label>Модель</label><select class="text_pole"><option>gpt-image-1.5</option></select></div>
+                            <div class="uris-server-actions">
+                                <button class="uris-btn uris-btn-outline" type="button">Проверить</button>
+                                <button class="uris-btn uris-btn-ghost" type="button">Обновить модели</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="uris-template-instruction uris-template-active">
+                        <div class="uris-preset-card-header"><span class="uris-template-status uris-status-active" role="button"></span><div class="uris-name">Манга: референс −</div><button class="uris-btn uris-btn-ghost uris-template-export" type="button">⇩</button></div>
+                    </div>
+                    <div class="uris-settings-section">
+                        <h3>Интерфейс</h3>
+                        <div class="uris-field"><label>Масштаб интерфейса</label><div class="uris-scale-row"><input type="range" value="115"><span class="uris-scale-value">115%</span><button class="uris-btn uris-btn-ghost" type="button">Сброс</button></div></div>
+                        <label class="checkbox_label"><input type="checkbox" checked><span>Debug-режим</span></label>
+                        <input class="text_pole" type="text" placeholder="Текстовое поле">
+                    </div>
+                </div>
+
+                <div>
+                    <div class="lab-label">References</div>
+                    <div class="uris-references lab-refs-box">
+                        <div class="uris-refs-sidebar">
+                            <div class="uris-folder-search"><input class="uris-folder-search-input" placeholder="Поиск папок…"></div>
+                            <div class="uris-folder-list">
+                                <div class="uris-folder-row"><button class="uris-folder-item uris-folder-item-on" type="button"><span class="uris-folder-dot"></span><span class="uris-folder-name">Все карточки</span><span class="uris-folder-count">8</span></button></div>
+                                <div class="uris-folder-row"><button class="uris-folder-item" type="button"><span class="uris-folder-dot"></span><span class="uris-folder-name">Хиёри</span><span class="uris-folder-count">3</span></button></div>
+                                <div class="uris-folder-row"><button class="uris-folder-item" type="button"><span class="uris-folder-dot"></span><span class="uris-folder-name">Киото</span><span class="uris-folder-count">2</span></button></div>
+                            </div>
+                        </div>
+                        <div class="uris-refs-main">
+                            <div class="uris-refs-toolbar">
+                                <div class="uris-refs-crumbs"><button class="uris-crumb uris-crumb-cur" type="button">Все карточки</button></div>
+                                <div class="uris-refs-search"><input type="search" placeholder="Поиск…"></div>
+                                <button class="uris-refs-add" type="button">+ Референс</button>
+                            </div>
+                            <div class="uris-refs-grid-wrap">
+                                <div class="uris-pool-grid">
+                                    <button class="uris-pool-tile uris-pool-tile-selected" type="button"><img class="lab-img" alt="ref" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='240'%3E%3Crect width='180' height='240' fill='%23445a6a'/%3E%3Ccircle cx='90' cy='90' r='36' fill='%23cfe'/%3E%3C/svg%3E"><span class="uris-pool-tile-name">Хиёри · летнее кимоно</span></button>
+                                    <button class="uris-pool-tile" type="button"><img class="lab-img" alt="ref" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='240'%3E%3Crect width='180' height='240' fill='%236b4a5a'/%3E%3C/svg%3E"><span class="uris-pool-tile-name">Хиёри · профиль</span></button>
+                                    <button class="uris-pool-tile" type="button"><img class="lab-img" alt="ref" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='240'%3E%3Crect width='180' height='240' fill='%234a5a45'/%3E%3C/svg%3E"><span class="uris-pool-tile-name">Киото · переулок</span></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="lab-label">Gallery</div>
+                    <div class="uris-gallery-toolbar">
+                        <span id="urisGalleryCount">6</span>
+                        <button class="uris-scope-btn uris-scope-btn-on" type="button">Этот чат</button>
+                        <div class="uris-gallery-viewswitch"><button class="uris-viewswitch-btn uris-viewswitch-btn-on" type="button">Все</button><button class="uris-viewswitch-btn" type="button">Папки</button></div>
+                    </div>
+                    <div class="uris-gf-bar">
+                        <button class="uris-gf-chip uris-gf-chip-on" type="button"><span class="uris-folder-dot"></span><span class="uris-gf-name">Все</span><span class="uris-gf-count">6</span></button>
+                        <button class="uris-gf-chip" type="button"><span class="uris-folder-dot"></span><span class="uris-gf-name">Хиёри</span><span class="uris-gf-count">3</span></button>
+                    </div>
+                    <div class="uris-gallery-grid">
+                        <div class="uris-card"><button class="uris-card-img" type="button"><img class="lab-img" alt="gen" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Crect width='240' height='240' fill='%23334d66'/%3E%3Ccircle cx='150' cy='90' r='36' fill='%23ffd9a0'/%3E%3C/svg%3E"><span class="uris-model-badge"><span class="uris-badge-line">Манга: референс −</span><span class="uris-badge-line uris-badge-model">gpt-image-1.5</span></span></button><div class="uris-card-actions"><button class="uris-card-btn" type="button">★</button><button class="uris-card-btn" type="button">⧉</button><button class="uris-card-btn" type="button">🗑</button></div></div>
+                        <div class="uris-card uris-card-fav"><button class="uris-card-img" type="button"><img class="lab-img" alt="gen" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Crect width='240' height='240' fill='%235a4a3a'/%3E%3Cpath d='M0 180 L90 110 L150 170 L240 120 L240 240 L0 240Z' fill='%232a1f18'/%3E%3C/svg%3E"><span class="uris-fav-badge">★</span></button></div>
+                        <div class="uris-card"><button class="uris-card-img" type="button"><img class="lab-img" alt="gen" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Crect width='240' height='240' fill='%232f4a45'/%3E%3Ccircle cx='90' cy='90' r='48' fill='%23c9f2e2' opacity='.7'/%3E%3C/svg%3E"></button><div class="uris-card-actions"><button class="uris-card-btn" type="button">★</button><button class="uris-card-btn" type="button">⧉</button></div></div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="lab-label">Overlays</div>
+                    <div class="lab-grid">
+                        <div class="uris-error-panel lab-static-panel">
+                            <div class="uris-error-panel-actions"><button class="uris-btn uris-btn-ghost" type="button">Очистить</button></div>
+                            <div class="uris-error-row uris-queue-row uris-queue-ok">Генерация — готово</div>
+                            <div class="uris-error-row uris-pool-fail">Ошибка сети: HTTP 502</div>
+                            <div class="uris-error-row uris-pool-warn">Предупреждение о доставке</div>
+                        </div>
+                        <div class="uris-picker-dialog lab-static-panel">
+                            <h4>Выбор референсов</h4>
+                            <div class="uris-copy-field"><span class="uris-copy-field-label">Промпт</span><span class="uris-copy-field-snippet">Хиёри у окна, летний ливень…</span></div>
+                            <div class="uris-picker-actions"><button class="uris-btn uris-btn-ghost" type="button">Отмена</button><button class="uris-btn uris-btn-primary" type="button">Добавить</button></div>
+                        </div>
+                        <div class="uris-action-menu lab-static-menu">
+                            <div class="uris-action-menu-title">Действия</div>
+                            <div class="uris-action-menu-list">
+                                <button class="uris-action-menu-item" type="button">Открыть</button>
+                                <button class="uris-action-menu-item" type="button">В избранное</button>
+                                <button class="uris-action-menu-item uris-action-menu-item-danger" type="button">Удалить</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { resolveThemeTokens } from '../../src/ui/theme-tokens.js';
+
+    const THEMES = {
+        'dark-lite': {
+            blurTint: 'rgba(23, 23, 23, 1)', body: 'rgba(220, 220, 210, 1)',
+            quote: 'rgba(103, 238, 181, 0.76)', border: 'rgba(0, 0, 0, 1)', shadow: 'rgba(0, 0, 0, 1)',
+        },
+        memo: {
+            blurTint: 'rgba(234, 240, 242, 1)', body: 'rgba(106, 125, 140, 1)',
+            quote: 'rgba(108, 148, 136, 1)', border: 'rgba(140, 171, 192, 1)', shadow: 'rgba(0, 0, 0, 0)',
+        },
+        azure: {
+            blurTint: 'rgba(23, 30, 33, 0.61)', body: 'rgba(171, 198, 223, 1)',
+            quote: 'rgba(111, 133, 253, 1)', border: 'rgba(0, 0, 0, 0.5)', shadow: 'rgba(0, 0, 0, 1)',
+        },
+        cappuccino: {
+            blurTint: 'rgba(34, 30, 32, 0.95)', body: 'rgba(235, 235, 235, 1)',
+            quote: 'rgba(165, 140, 115, 1)', border: 'rgba(80, 80, 80, 0.89)', shadow: 'rgba(0, 0, 0, 0.3)',
+        },
+    };
+
+    const name = new URLSearchParams(location.search).get('theme') || 'dark-lite';
+    const tokens = resolveThemeTokens(THEMES[name] || THEMES['dark-lite']);
+    for (const [key, value] of Object.entries(tokens)) document.documentElement.style.setProperty(key, value);
+    document.documentElement.dataset.theme = name;
+</script>
+</body>
+</html>

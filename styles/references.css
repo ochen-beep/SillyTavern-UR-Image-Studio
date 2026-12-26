@@ -15,7 +15,7 @@
 }
 .uris-extra-chip {
     position: relative; border-radius: var(--uris-radius-card); overflow: hidden;
-    border: 1px solid var(--SmartThemeBorderColor);
+    border: var(--uris-border-w) solid var(--uris-border-soft);
     display: inline-block; flex: 0 0 auto;
     width: 56px;
     aspect-ratio: 3 / 4;
@@ -27,7 +27,7 @@
 }
 .uris-extra-del {
     position: absolute; top: 2px; right: 2px;
-    background: rgba(0,0,0,.6); border: none; color: #fff;
+    background: var(--uris-scrim); border: none; color: var(--uris-on-image);
     width: 18px; height: 18px; border-radius: 50%; cursor: pointer;
     display: flex; align-items: center; justify-content: center;
     font-size: var(--uris-font-xs);
@@ -35,8 +35,8 @@
 /* Pin badge: the chip is attached to every generation without a prompt mention. */
 .uris-ref-pin-badge {
     position: absolute; top: 3px; left: 3px;
-    color: var(--uris-accent); font-size: 10px;
-    filter: drop-shadow(0 0 2px rgba(0,0,0,.8));
+    color: var(--uris-accent); font-size: var(--uris-font-xs);
+    filter: drop-shadow(0 0 2px var(--uris-scrim-strong));
     pointer-events: none;
 }
 .uris-ref-chip-preview .uris-ref-pin-badge { top: 2px; left: 2px; z-index: 1; }
@@ -47,7 +47,7 @@
 .uris-extra-chip.uris-dragging { opacity: var(--uris-o-40); }
 .uris-drag-ghost {
     position: fixed; top: 0; left: 0; margin: 0; pointer-events: none; z-index: var(--uris-z-ghost);
-    opacity: .92; box-shadow: 0 6px 18px rgba(0,0,0,.5); border-radius: var(--uris-radius-card); overflow: hidden;
+    opacity: var(--uris-o-85); box-shadow: var(--uris-shadow-pop); border-radius: var(--uris-radius-card); overflow: hidden;
     will-change: transform;
 }
 /* Dragging suppresses native text selection over every card (pointerdown is
@@ -78,7 +78,7 @@
     flex: 0 0 200px; width: 200px; min-width: 0;
     display: flex; flex-direction: column;
     background: var(--uris-surface-tabs);
-    border-right: 1px solid var(--uris-border-soft);
+    border-right: var(--uris-border-w) solid var(--uris-border-soft);
     overflow: hidden;
 }
 .uris-folder-list { flex: 1; overflow-y: auto; padding: 4px 0; }
@@ -89,17 +89,17 @@
 }
 .uris-refs-sidebar-resizer:hover {
     background: linear-gradient(to right, transparent 40%, var(--uris-accent) 50%, transparent 60%);
-    opacity: .5;
+    opacity: var(--uris-o-50);
 }
 .uris-folder-item {
     display: flex; align-items: center; gap: 8px;
-    width: 100%; padding: 6px 10px; background: none; border: none;
+    width: 100%; min-height: var(--uris-control-h-sm); padding: 4px 10px; background: none; border: none;
     color: var(--uris-text-mut); cursor: pointer; text-align: left;
-    font-size: var(--uris-font-sm); transition: background .12s, color .12s;
+    font-size: var(--uris-font-sm); transition: background .14s, color .14s;
 }
 .uris-folder-item:hover { color: var(--uris-text-strong); background: var(--uris-tint-hover); }
 .uris-folder-item.uris-folder-item-on {
-    background: var(--uris-accent-soft); color: var(--uris-accent);
+    background: var(--uris-accent-soft); color: var(--uris-text-strong);
 }
 .uris-folder-dot {
     flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%;
@@ -157,7 +157,7 @@
     border: 0; background: transparent; color: var(--uris-text-dim); cursor: pointer;
 }
 .uris-folder-editor-actions button:hover { color: var(--uris-text-strong); background: var(--uris-surface-btn); }
-.uris-folder-editor { padding: 4px 10px 8px 26px; border-bottom: 1px solid var(--uris-border-soft); }
+.uris-folder-editor { padding: 4px 10px 8px 26px; border-bottom: var(--uris-border-w) solid var(--uris-border-soft); }
 .uris-folder-editor-name { box-sizing: border-box; width: 100%; margin-bottom: 6px; }
 .uris-folder-editor-palette { display: flex; gap: 5px; flex-wrap: wrap; }
 .uris-folder-editor-swatch {
@@ -182,7 +182,7 @@
 .uris-refs-toolbar {
     display: flex; flex-wrap: nowrap; align-items: center; gap: 4px;
     padding: 4px var(--uris-pad); flex-shrink: 0;
-    border-bottom: 1px solid var(--uris-border-soft);
+    border-bottom: var(--uris-border-w) solid var(--uris-border-soft);
     min-width: 0;
 }
 /* Path crumbs + the active folder's "⋯" actions. In a narrow container the
@@ -193,11 +193,12 @@
     overflow: hidden; min-height: 24px;
 }
 .uris-crumb {
-    padding: 2px 8px; border-radius: var(--uris-radius-pill);
-    background: var(--uris-surface-btn); border: 1px solid var(--uris-border-soft);
+    display: inline-flex; align-items: center; height: 26px;
+    padding: 0 10px; border-radius: var(--uris-radius-pill);
+    background: var(--uris-surface-btn); border: var(--uris-border-w) solid var(--uris-border-soft);
     color: var(--uris-text-mut); font-size: var(--uris-font-sm);
     cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    max-width: 150px; transition: background .12s, color .12s;
+    max-width: 150px; transition: background .14s, color .14s;
 }
 .uris-crumb:hover { color: var(--uris-text-strong); }
 .uris-crumb.uris-crumb-cur {
@@ -205,12 +206,12 @@
 }
 .uris-crumb-sep { flex: 0 0 auto; color: var(--uris-text-dim); font-size: var(--uris-font-xs); }
 .uris-refs-folder-menu {
-    flex: 0 0 26px; width: 26px; height: 26px; padding: 0;
+    flex: 0 0 var(--uris-control-h-sm); width: var(--uris-control-h-sm); height: var(--uris-control-h-sm); padding: 0;
     display: inline-flex; align-items: center; justify-content: center;
-    background: var(--uris-surface-btn); border: 1px solid var(--uris-border);
+    background: var(--uris-surface-btn); border: var(--uris-border-w) solid var(--uris-border);
     border-radius: var(--uris-radius); color: var(--uris-text-mut);
     cursor: pointer; font-size: var(--uris-font);
-    transition: background .12s, border-color .12s, color .12s;
+    transition: background .14s, border-color .14s, color .14s;
 }
 /* One hover for square tool buttons (like .uris-btn-ghost): darker background,
    brighter border, brighter text. The accent hover is reserved for "add"
@@ -220,26 +221,26 @@
    (the shared hover rule lower in the cascade must not "revive" a disabled
    button). */
 .uris-refs-folder-menu-off {
-    opacity: .35; cursor: default;
+    opacity: var(--uris-o-40); cursor: default;
     background: transparent; border-color: transparent; color: var(--uris-text-dim);
 }
 .uris-refs-folder-menu-off:hover { background: transparent; border-color: transparent; color: var(--uris-text-dim); }
 .uris-refs-search { flex: 1 1 120px; min-width: 90px; }
 .uris-refs-search input {
-    width: 100%; padding: 3px 8px; font-size: var(--uris-font-sm);
-    background: var(--uris-surface-btn); border: 1px solid var(--uris-border);
+    width: 100%; height: var(--uris-control-h-sm); padding: 0 9px; font-size: var(--uris-font-sm);
+    background: var(--uris-surface-btn); border: var(--uris-border-w) solid var(--uris-border);
     border-radius: var(--uris-radius); color: var(--uris-text-strong);
     outline: none;
 }
-.uris-refs-search input:focus { border-color: var(--uris-accent); }
+.uris-refs-search input:focus { border-color: var(--uris-accent-line); }
 .uris-refs-add {
-    display: inline-flex; align-items: center; gap: 4px;
-    flex: 0 0 auto; padding: 4px 8px;
+    display: inline-flex; align-items: center; gap: 6px;
+    flex: 0 0 auto; height: var(--uris-control-h-sm); padding: 0 10px;
     background: var(--uris-accent-soft);
-    border: 1px dashed var(--uris-accent-line); border-radius: var(--uris-radius);
+    border: var(--uris-border-w) dashed var(--uris-accent-line); border-radius: var(--uris-radius);
     color: var(--uris-accent); cursor: pointer;
     font-size: var(--uris-font-sm); white-space: nowrap;
-    transition: background .12s, color .12s;
+    transition: background .14s, color .14s;
 }
 .uris-refs-add:hover { color: var(--uris-accent); background: var(--uris-accent-hover); border-color: var(--uris-accent); }
 .uris-refs-add-dest { display: inline-block; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
@@ -273,8 +274,8 @@
 .uris-pool-tile {
     position: relative; border-radius: var(--uris-radius-card);
     overflow: hidden; cursor: pointer;
-    background: var(--uris-surface-card); border: 1px solid transparent;
-    transition: border-color .12s; display: block; isolation: isolate;
+    background: var(--uris-surface-card); border: var(--uris-border-w) solid var(--uris-border-soft);
+    transition: border-color .14s; display: block; isolation: isolate;
     aspect-ratio: 3 / 4; align-self: start;
     /* Same as .uris-card: off-screen pool tiles skip layout/paint; 130px is
        the height estimate until first paint (auto remembers the real one). */
@@ -294,9 +295,9 @@
 .uris-pool-tile-name {
     position: absolute !important; left: 0; right: 0; bottom: 0; z-index: 2;
     font-size: var(--uris-font-label); line-height: 1.2; padding: 16px 4px 4px;
-    text-align: center; color: #fff; font-weight: 500;
+    text-align: center; color: var(--uris-on-image); font-weight: 500;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    background: linear-gradient(to top, rgba(0,0,0,.82) 30%, rgba(0,0,0,0));
+    background: linear-gradient(to top, var(--uris-scrim-strong) 30%, transparent);
     pointer-events: none;
 }
 .uris-pool-tile-dots {
@@ -305,7 +306,7 @@
 }
 .uris-pool-tile-dot {
     width: 8px; height: 8px; border-radius: 50%;
-    box-shadow: 0 0 0 1.5px rgba(0,0,0,.45), 0 1px 2px rgba(0,0,0,.4);
+    box-shadow: 0 0 0 1.5px var(--uris-scrim), 0 1px 2px var(--uris-scrim);
 }
 .uris-pick-selected { outline: 2px solid var(--uris-accent); outline-offset: -2px; }
 
@@ -316,14 +317,14 @@
        (.uris-refs-main has min-width: 0), never the other way round — a
        shrinkable host would squeeze the form, not the tiles. */
     flex: 0 0 280px; width: 280px; min-width: 0;
-    border-left: 1px solid var(--uris-border-soft);
+    border-left: var(--uris-border-w) solid var(--uris-border-soft);
     background: var(--uris-surface-card); overflow: hidden;
     display: flex; flex-direction: column;
 }
 .uris-refs-overlay-panel { display: flex; flex-direction: column; height: 100%; }
 .uris-refs-overlay-head {
     display: flex; align-items: center; gap: 8px;
-    padding: 6px 10px; border-bottom: 1px solid var(--uris-border-soft);
+    padding: 6px 10px; border-bottom: var(--uris-border-w) solid var(--uris-border-soft);
     flex-shrink: 0;
 }
 .uris-refs-overlay-title {
@@ -331,10 +332,13 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .uris-refs-overlay-close {
-    background: none; border: none; color: var(--uris-text-dim);
-    cursor: pointer; font-size: var(--uris-icon); padding: 2px 6px;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: var(--uris-control-h-sm); height: var(--uris-control-h-sm); padding: 0;
+    background: none; border: none; border-radius: var(--uris-radius);
+    color: var(--uris-text-mut); cursor: pointer; font-size: var(--uris-icon);
+    transition: color .14s, background .14s;
 }
-.uris-refs-overlay-close:hover { color: var(--uris-text-strong); }
+.uris-refs-overlay-close:hover { color: var(--uris-text-strong); background: var(--uris-surface-btn); }
 .uris-refs-overlay-body {
     flex: 1; overflow-y: auto; padding: 10px;
     display: flex; flex-direction: column; gap: 4px;
@@ -392,9 +396,9 @@
 .uris-badge-unstable {
     display: inline-block; vertical-align: 1px;
     padding: 0 5px; margin-left: 4px;
-    border-radius: 8px;
+    border-radius: var(--uris-radius);
     background: var(--uris-warn-soft);
-    border: 1px solid var(--uris-warn-line);
+    border: var(--uris-border-w) solid var(--uris-warn-line);
     color: var(--uris-warn);
     font-size: var(--uris-font-xs); font-weight: 600; line-height: 1.5;
     text-transform: lowercase;
@@ -436,7 +440,7 @@
 .uris-fp-chip {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 3px 4px 3px 9px; border-radius: var(--uris-radius-pill);
-    background: var(--uris-surface-btn); border: 1px solid var(--uris-border-soft);
+    background: var(--uris-surface-btn); border: var(--uris-border-w) solid var(--uris-border-soft);
     color: var(--uris-text-strong); font-size: var(--uris-font-sm);
 }
 .uris-fp-chip-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -449,14 +453,14 @@
 .uris-fp-add {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 3px 12px; border-radius: var(--uris-radius-pill);
-    background: transparent; border: 1px dashed var(--uris-border);
+    background: transparent; border: var(--uris-border-w) dashed var(--uris-border);
     color: var(--uris-text-mut); cursor: pointer; font-size: var(--uris-font-sm);
     transition: color .12s, border-color .12s;
 }
 .uris-fp-add:hover { color: var(--uris-accent); border-color: var(--uris-accent); }
 
 /* Folder picker sheet (inherits .uris-picker-dialog; on mobile a bottom sheet) */
-.uris-folder-sheet-search { padding-bottom: 8px; border-bottom: 1px solid var(--uris-border-soft); }
+.uris-folder-sheet-search { padding-bottom: 8px; border-bottom: var(--uris-border-w) solid var(--uris-border-soft); }
 .uris-folder-sheet-search .text_pole { width: 100%; box-sizing: border-box; }
 .uris-folder-sheet-list {
     display: flex; flex-direction: column; gap: 2px;
@@ -488,13 +492,13 @@
    background/color the input stays browser-white and glows as a white spot on
    the dark theme. */
 .uris-folder-search-input {
-    box-sizing: border-box; width: 100%; padding: 4px 8px;
-    font-size: var(--uris-font);
-    background: var(--uris-surface-btn); border: 1px solid var(--uris-border);
+    box-sizing: border-box; width: 100%; height: var(--uris-control-h-sm); padding: 0 9px;
+    font-size: var(--uris-font-sm);
+    background: var(--uris-surface-btn); border: var(--uris-border-w) solid var(--uris-border);
     border-radius: var(--uris-radius); color: var(--uris-text-strong);
     outline: none;
 }
-.uris-folder-search-input:focus { border-color: var(--uris-accent); }
+.uris-folder-search-input:focus { border-color: var(--uris-accent-line); }
 .uris-folder-tools { display: inline-flex; align-items: center; gap: 2px; }
 .uris-folder-tool {
     display: inline-flex; align-items: center; justify-content: center;
@@ -512,7 +516,7 @@
 .uris-folder-empty { padding: 10px; color: var(--uris-text-dim); font-size: var(--uris-font-sm); }
 
 /* ── Folder manager ── */
-.uris-fm-search { padding-bottom: 8px; border-bottom: 1px solid var(--uris-border-soft); }
+.uris-fm-search { padding-bottom: 8px; border-bottom: var(--uris-border-w) solid var(--uris-border-soft); }
 .uris-fm-search .text_pole { width: 100%; box-sizing: border-box; }
 .uris-fm-bulkbar {
     display: flex; align-items: center; gap: 6px;
@@ -530,7 +534,7 @@
 .uris-fm-check { flex: 0 0 auto; margin: 0; }
 .uris-fm-swatch {
     flex: 0 0 16px; width: 16px; height: 16px; padding: 0;
-    border: 1px solid var(--uris-border); border-radius: 50%; cursor: pointer;
+    border: var(--uris-border-w) solid var(--uris-border); border-radius: 50%; cursor: pointer;
 }
 .uris-fm-name { flex: 1; min-width: 0; }
 .uris-fm-parent {
@@ -558,17 +562,17 @@
     flex: 0 0 auto; padding: 4px 12px; border-radius: var(--uris-radius-pill);
     background: var(--uris-surface-btn); color: var(--uris-text-mut);
     cursor: pointer; font-size: var(--uris-font-sm); user-select: none;
-    border: 1px solid transparent; white-space: nowrap;
+    border: var(--uris-border-w) solid transparent; white-space: nowrap;
     transition: background .12s, color .12s;
 }
 .uris-folder-chip:hover { color: var(--uris-text-strong); }
-.uris-folder-chip.uris-folder-chip-on { background: var(--uris-accent); color: #fff; }
+.uris-folder-chip.uris-folder-chip-on { background: var(--uris-accent); color: var(--uris-accent-ink); }
 
 /* A ref file deleted outside the extension (manual cleanup, ST Data Maid):
    the tile stays visible and says so instead of showing a broken image. */
 .uris-pool-tile.uris-ref-missing img { opacity: .18; }
 .uris-ref-missing-badge {
     position: absolute; inset: auto 0 34px 0; text-align: center;
-    font-size: var(--uris-font-xs); color: #ffb4a9; pointer-events: none;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, .8);
+    font-size: var(--uris-font-xs); color: var(--uris-err); pointer-events: none;
+    text-shadow: 0 1px 2px var(--uris-scrim-strong);
 }

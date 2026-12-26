@@ -1398,7 +1398,7 @@ test('generate markup renders the visual aspect picker for the model set', async
     assert.match(markup, /uris-aspect-trigger-caret[^>]*>▾</);
     assert.doesNotMatch(markup, /uris-aspect-shape-slot/);
     assert.doesNotMatch(markup, /id="urisAspectBtn"[\s\S]{0,200}uris-aspect-shape"/, 'no preview shape inside the trigger');
-    assert.match(css2, /\.uris-aspect-trigger\s*\{[^}]*width:\s*96px/s);
+    assert.match(css2, /\.uris-aspect-trigger\s*\{[^}]*width:\s*64px/s);
     assert.match(css2, /\.uris-aspect-trigger\s*\{[^}]*flex-shrink:\s*0/s);
     assert.match(css2, /\.uris-aspect-trigger-label\s*\{[^}]*width:\s*34px/s);
     assert.match(css2, /\.uris-aspect-trigger-label\s*\{[^}]*font-variant-numeric:\s*tabular-nums/s);

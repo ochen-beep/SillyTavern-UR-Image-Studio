@@ -6,9 +6,14 @@
     "type": "module",
     "description": "SillyTavern extension: scene-first prompt building (Stage 1) and image generation (Stage 2) from chat posts.",
     "scripts": {
-        "test": "node --test --test-timeout 30000 \"tests/*.test.js\""
+        "test": "node --test --test-timeout 30000 \"tests/*.test.js\"",
+        "test:visual": "playwright test -c tests/visual/playwright.config.mjs",
+        "test:visual:update": "playwright test -c tests/visual/playwright.config.mjs --update-snapshots"
     },
     "engines": {
         "node": ">=22"
+    },
+    "devDependencies": {
+        "@playwright/test": "^1.66.1"
     }
 }

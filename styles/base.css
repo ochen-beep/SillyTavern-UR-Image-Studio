@@ -1,0 +1,55 @@
+/* Shared control surface: imported FIRST so component sheets can override it.
+   Every text field, select and textarea in the window/overlays shares the same
+   surface, hairline border, radius, height and focus ring.
+   st-host: SillyTavern's .text_pole sets background/border/padding/height (and
+   some theme sheets load after extension CSS). The .uris-window .text_pole
+   selectors win at (0,2,0); component rules with equal specificity appear later
+   in the import order (generate.css etc.) and still win without !important. */
+.uris-window .text_pole:where(input, select),
+.uris-picker-overlay .text_pole:where(input, select),
+.uris-window :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select),
+.uris-picker-overlay :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select) {
+    box-sizing: border-box;
+    height: var(--uris-control-h);
+    padding: 0 9px;
+    margin: 0;
+    border: var(--uris-border-w) solid var(--uris-border);
+    border-radius: var(--uris-radius);
+    background-color: var(--uris-bg);
+    color: var(--uris-text-strong);
+    transition: border-color .14s, box-shadow .14s, background-color .14s;
+}
+.uris-window .text_pole:where(select),
+.uris-picker-overlay .text_pole:where(select) { padding-right: 26px; }
+.uris-window .text_pole:where(textarea),
+.uris-picker-overlay .text_pole:where(textarea),
+.uris-window :where(textarea),
+.uris-picker-overlay :where(textarea) {
+    box-sizing: border-box;
+    height: auto;
+    padding: 8px 10px;
+    margin: 0;
+    border: var(--uris-border-w) solid var(--uris-border);
+    border-radius: var(--uris-radius);
+    background-color: var(--uris-bg);
+    color: var(--uris-text-strong);
+    transition: border-color .14s, box-shadow .14s, background-color .14s;
+}
+.uris-window :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea):focus,
+.uris-picker-overlay :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea):focus {
+    outline: none;
+    border-color: var(--uris-accent-line);
+    box-shadow: 0 0 0 3px var(--uris-accent-soft);
+}
+/* st-host: ST marks .text_pole::placeholder and textarea::placeholder
+   !important; override it with our readable token instead of theme EmColor. */
+.uris-window .text_pole::placeholder,
+.uris-window textarea::placeholder,
+.uris-picker-overlay .text_pole::placeholder,
+.uris-picker-overlay textarea::placeholder { color: var(--uris-text-dim) !important; opacity: 1; }
+.uris-window :where(input, select, textarea):disabled,
+.uris-picker-overlay :where(input, select, textarea):disabled { opacity: var(--uris-o-50); cursor: default; }
+.uris-window :where(input[type="checkbox"], input[type="radio"]),
+.uris-picker-overlay :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--uris-accent); }
+.uris-window :where(input[type="range"]),
+.uris-picker-overlay :where(input[type="range"]) { accent-color: var(--uris-accent); }

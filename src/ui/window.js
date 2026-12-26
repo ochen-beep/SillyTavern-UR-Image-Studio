@@ -41,11 +41,13 @@ export function unlockBodyScroll() {
 
 // Шаблон окна — константа уровня модуля ради тестового шва _testWindowMarkup:
 // контракт шапки (tests/window-header.test.js) проверяет разметку без DOM.
-// Заголовка и статусной строки в шапке больше нет: заголовок никто не читал,
-// а статус был мусорным каналом уведомлений — у всех его пользователей есть
-// собственная обратная связь. Место слева от действий свободно.
+// Заголовка и статусной строки в шапке нет: заголовок никто не читал, а статус
+// был мусорным каналом уведомлений — у всех его пользователей есть собственная
+// обратная связь. Вкладки живут в шапке слева от действий: отдельная строка
+// таб-бара съедала вертикаль окна.
 const WINDOW_TEMPLATE = `
         <div class="uris-header" id="urisHeader">
+            <div class="uris-tabs" id="urisTabs"></div>
             <div class="uris-header-actions">
                 ${badgeButtonHtml({ id: 'urisQueueBadge', label: 'QUEUE', title: 'Очередь генераций', controls: 'urisQueuePanel' })}
                 ${badgeButtonHtml({ id: 'urisErrorBadge', label: 'INFO', title: 'События', controls: 'urisErrorPanel', withDot: true })}
@@ -54,7 +56,6 @@ const WINDOW_TEMPLATE = `
         </div>
         <div class="uris-error-panel" id="urisQueuePanel" role="dialog" aria-label="Очередь генераций" hidden></div>
         <div class="uris-error-panel" id="urisErrorPanel" role="dialog" aria-label="События" hidden></div>
-        <div class="uris-tabs" id="urisTabs"></div>
         <div class="uris-body" id="urisBody"></div>
         <div class="uris-resizer" id="urisResizer"></div>`;
 
@@ -817,7 +818,11 @@ function startDrag(e, el) {
     // Secondary button / pen-barrel: not a drag. Touch and pen are pointerType
     // 'touch' / 'pen' and arrive here too — one handler covers all of them.
     if (e.button !== undefined && e.button !== 0) return;
-    if (e.target.closest('.uris-icon-btn')) return;
+    // Tabs live inside the header row: pointerdown on the bar belongs to tab
+    // clicks / drag-to-scroll (tab-bar-scroll.js), not to window drag.
+    // Separate closest() calls (single class each) also match the fake DOM
+    // used by the UI tests, whose matches() does not parse selector lists.
+    if (e.target.closest('.uris-icon-btn') || e.target.closest('.uris-tabs') || e.target.closest('.uris-tab')) return;
     closeTransientPanels(el);
     const pointerId = e.pointerId;
     // Геометрия жеста читается ОДИН раз на pointerdown: размеры окна и inset

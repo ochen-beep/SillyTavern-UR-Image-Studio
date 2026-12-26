@@ -39,8 +39,8 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--uris-err, #e05050);
-    box-shadow: 0 0 0 2px var(--uris-surface-header, #141414);
+    background: var(--uris-err);
+    box-shadow: 0 0 0 2px var(--uris-surface-header);
 }
 .uris-badge-dot[hidden] { display: none; }
 .uris-error-count { font-weight: 400; opacity: var(--uris-o-85); margin-left: 2px; }
@@ -68,9 +68,9 @@
     font-size: var(--uris-font);
     background: var(--uris-bg);
     color: var(--uris-text-strong);
-    border: 1px solid var(--uris-border-soft);
+    border: var(--uris-border-w) solid var(--uris-border-soft);
     border-radius: var(--uris-radius-card);
-    box-shadow: 0 8px 28px rgba(0,0,0,.35);
+    box-shadow: var(--uris-shadow-pop);
 }
 .uris-error-panel[hidden] { display: none; }
 .uris-error-rows { display: flex; flex-direction: column; gap: 3px; }
@@ -79,16 +79,16 @@
 .uris-error-empty { opacity: var(--uris-o-50); }
 /* Pool row tones: a hard error gets a red fill (like queue fail rows), a
    warning (level:'warn', usually quiet) is dimmed. */
-.uris-pool-fail { background: color-mix(in srgb, var(--uris-err, #e05050) 18%, transparent); border-radius: var(--uris-radius-card); padding: 2px 6px; }
-.uris-pool-warn { color: var(--uris-text-mut); border-left: 2px solid var(--uris-warn-line, rgba(204, 153, 0, 0.35)); padding-left: 6px; }
+.uris-pool-fail { background: var(--uris-err-soft); border-radius: var(--uris-radius-card); padding: 2px 6px; }
+.uris-pool-warn { color: var(--uris-text-mut); border-left: 2px solid var(--uris-warn-line); padding-left: 6px; }
 /* Queue rows: success in green, failure in red. Cancel stays unfilled. */
 .uris-queue-row { flex-wrap: wrap; border-radius: var(--uris-radius-card); padding: 3px 6px; }
 .uris-queue-row small { flex: 1 1 100%; }
 .uris-queue-ok { background: color-mix(in srgb, var(--uris-accent) 28%, transparent); }
-.uris-queue-fail { background: color-mix(in srgb, var(--uris-err, #b34141) 32%, transparent); }
+.uris-queue-fail { background: color-mix(in srgb, var(--uris-err) 32%, transparent); }
 .uris-queue-row-cancel { margin-left: auto; flex: 0 0 auto; background: none; border: none; color: var(--uris-text-mut); font-size: var(--uris-icon); line-height: 1; cursor: pointer; padding: 0 2px; }
-.uris-queue-row-cancel:hover { color: var(--uris-err, #b34141); }
-.uris-queue-row-retry { margin-left: auto; flex: 0 0 auto; background: var(--uris-surface-btn); border: 1px solid var(--uris-border-soft); color: var(--uris-text-mut); border-radius: var(--uris-radius); padding: 1px 8px; font-size: var(--uris-font-sm); cursor: pointer; }
+.uris-queue-row-cancel:hover { color: var(--uris-err); }
+.uris-queue-row-retry { margin-left: auto; flex: 0 0 auto; background: var(--uris-surface-btn); border: var(--uris-border-w) solid var(--uris-border-soft); color: var(--uris-text-mut); border-radius: var(--uris-radius); padding: 1px 8px; font-size: var(--uris-font-sm); cursor: pointer; }
 .uris-queue-row-retry:hover { background: var(--uris-surface-btn-hover); border-color: var(--uris-border); color: var(--uris-text-strong); }
 .uris-pending-discard { margin-left: auto; flex: 0 0 auto; font-size: var(--uris-font); }
 /* Recovery row: status+context on the first line, the error text as a full
@@ -121,12 +121,12 @@
    tokens, like on the other tabs. */
 .uris-media-img {
     display: block; max-width: 100%; max-height: 240px;
-    border-radius: var(--uris-radius-card); border: 1px solid var(--uris-border-soft);
+    border-radius: var(--uris-radius-card); border: var(--uris-border-w) solid var(--uris-border-soft);
 }
 .uris-media-feed { display: flex; flex-wrap: wrap; gap: var(--uris-gap); }
 .uris-media-feed-item {
     display: block; max-width: 96px; max-height: 96px;
-    border-radius: var(--uris-radius-card); border: 1px solid var(--uris-border-soft);
+    border-radius: var(--uris-radius-card); border: var(--uris-border-w) solid var(--uris-border-soft);
     cursor: pointer;
 }
 .uris-flex-wrap { display: flex; flex-wrap: wrap; gap: var(--uris-gap); }
@@ -134,18 +134,18 @@
 .uris-label-block { display: block; margin-top: 10px; }
 .uris-tpl-chip {
     display: inline-block; padding: 1px 8px; margin: 2px;
-    border: 1px solid var(--uris-border-soft); border-radius: var(--uris-radius-pill);
+    border: var(--uris-border-w) solid var(--uris-border-soft); border-radius: var(--uris-radius-pill);
     background: var(--uris-surface-btn); font-size: var(--uris-font-xs);
 }
 /* Caller gallery cards in Bridge (72×72) and the references list box. */
 .uris-lab-box {
-    border: 1px solid var(--uris-border-soft); border-radius: var(--uris-radius-card);
+    border: var(--uris-border-w) solid var(--uris-border-soft); border-radius: var(--uris-radius-card);
     padding: 4px; margin: 4px 0;
 }
 .uris-lab-refs { max-height: 160px; overflow: auto; }
 .uris-lab-refs .checkbox_label { margin: 2px 0; }
 .uris-lab-card {
-    position: relative; border: 1px solid var(--uris-border-soft);
+    position: relative; border: var(--uris-border-w) solid var(--uris-border-soft);
     border-radius: var(--uris-radius-card); padding: 2px;
 }
 .uris-lab-card-img {
@@ -621,21 +621,21 @@ div.pswp__img--placeholder,
 /* Gallery action buttons in the top bar (Font Awesome icons instead of SVG).
    The base geometry is .pswp__button's (44×44, tap target preserved). */
 .pswp__button.uris-pswp-act {
-    color: #fff;
+    color: var(--uris-on-image);
     font-size: var(--uris-icon);
     opacity: .9;
 }
-.pswp__button.uris-pswp-act:hover { opacity: 1; background: rgba(255, 255, 255, 0.12); }
+.pswp__button.uris-pswp-act:hover { opacity: 1; background: color-mix(in srgb, var(--uris-on-image) 12%, transparent); }
 .pswp__button.uris-pswp-act-danger:hover { background: var(--uris-err-hover); }
-.pswp__button.uris-pswp-act:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.pswp__button.uris-pswp-act:focus-visible { outline: var(--uris-focus-w) solid var(--uris-on-image); outline-offset: -2px; }
 /* The fullscreen-viewer caption: template + model — the same facts as on the
    grid card's badge. Fades with the vendor UI; on touch the line is more
    compact. */
 .uris-pswp-caption {
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 10;
-    padding: 22px 14px 12px; text-align: center; color: #fff;
+    padding: 22px 14px 12px; text-align: center; color: var(--uris-on-image);
     font-size: var(--uris-font-sm); line-height: 1.35;
-    background: linear-gradient(to top, rgba(0,0,0,.72), rgba(0,0,0,0));
+    background: linear-gradient(to top, var(--uris-scrim-strong), transparent);
     pointer-events: none; opacity: 0; transition: opacity .2s ease;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -714,7 +714,7 @@ div.pswp__img--placeholder,
     max-height: 60dvh;
     overflow: visible; /* crop handles stick out past the image edges — do not clip their hit zones */
     text-align: center;
-    background: repeating-conic-gradient(rgba(255,255,255,.06) 0% 25%, transparent 0% 50%) 50% / 16px 16px;
+    background: repeating-conic-gradient(var(--uris-border-soft) 0% 25%, transparent 0% 50%) 50% / 16px 16px;
     touch-action: none; /* gestures belong to Croppr, not scroll */
 }
 .uris-crop-stage img { max-width: 100%; max-height: 60vh; max-height: 60dvh; }
@@ -735,8 +735,8 @@ div.pswp__img--placeholder,
 .uris-crop-stage .croppr-handle::after {
     content: ''; position: absolute; left: 50%; top: 50%;
     width: 14px; height: 14px; transform: translate(-50%, -50%);
-    background: #fff; border: 1px solid rgba(0, 0, 0, 0.55); border-radius: 3px;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    background: var(--uris-on-image); border: var(--uris-border-w) solid var(--uris-scrim); border-radius: 3px;
+    box-shadow: 0 1px 4px var(--uris-scrim);
     box-sizing: border-box;
 }
 /* Finger vs cursor: on touch devices the hit zone is 44px (Apple HIG / Material). */
@@ -762,11 +762,11 @@ div.pswp__img--placeholder,
 }
 .uris-copy-field {
     display: flex; flex-direction: column; gap: 2px; text-align: left;
-    padding: 10px 12px; border: 1px solid var(--uris-border-soft);
+    padding: 10px 12px; border: var(--uris-border-w) solid var(--uris-border-soft);
     border-radius: var(--uris-radius-card); background: var(--uris-surface-btn);
     cursor: pointer; color: var(--uris-text-strong); font: inherit;
 }
-.uris-copy-field:hover { border-color: var(--uris-accent, var(--uris-border)); }
+.uris-copy-field:hover { border-color: var(--uris-accent); }
 .uris-copy-field-label { font-weight: 600; font-size: var(--uris-font); }
 .uris-copy-field-snippet {
     opacity: var(--uris-o-70); font-size: var(--uris-font-xs);
@@ -782,8 +782,9 @@ div.pswp__img--placeholder,
 .uris-action-menu {
     position: absolute;
     background: var(--uris-surface-card);
-    border: 1px solid var(--uris-border-soft);
+    border: var(--uris-border-w) solid var(--uris-border-soft);
     border-radius: var(--uris-radius-card);
+    box-shadow: var(--uris-shadow-pop);
     padding: 6px; min-width: 200px; max-width: min(92vw, 320px);
 }
 .uris-action-menu-grip {
@@ -841,7 +842,7 @@ div.pswp__img--placeholder,
        gallery/reference tiles and the inline placeholder (used to be 10px —
        the window radius). */
     border-radius: var(--uris-radius-card);
-    border: 1px solid var(--SmartThemeBorderColor, #444);
+    border: var(--uris-border-w) solid var(--SmartThemeBorderColor, var(--uris-border));
     cursor: zoom-in;
     display: block;
 }
@@ -853,8 +854,8 @@ div.pswp__img--placeholder,
     max-width: calc(100% - 16px);
     padding: 2px 8px;
     border-radius: var(--uris-radius-pill);
-    background: rgba(0, 0, 0, 0.55);
-    color: #fff;
+    background: var(--uris-scrim);
+    color: var(--uris-on-image);
     font-size: var(--uris-font-xs);
     line-height: 1.5;
     overflow: hidden;
@@ -872,7 +873,7 @@ div.pswp__img--placeholder,
    (--uris-font*). Do not tokenize. (typography audit 2026-12-19) */
 .uris-inl-pending {
     width: 100%;
-    border: 1px dashed var(--SmartThemeBorderColor, #666);
+    border: 1px dashed var(--SmartThemeBorderColor, var(--uris-border));
     border-radius: var(--uris-radius-card);
     display: flex; align-items: center; justify-content: center;
     gap: 8px; padding: 10px 14px;
@@ -893,7 +894,7 @@ div.pswp__img--placeholder,
 .uris-inl-cancel {
     margin-left: auto; padding: 2px 10px;
     border-radius: var(--uris-radius);
-    border: 1px solid var(--SmartThemeBorderColor, #666);
+    border: 1px solid var(--SmartThemeBorderColor, var(--uris-border));
     background: transparent; color: inherit; cursor: pointer;
     font-size: small;
 }
@@ -901,7 +902,7 @@ div.pswp__img--placeholder,
     display: inline-flex; align-items: center; gap: 6px;
     margin: 4px 0; padding: 4px 10px;
     border-radius: var(--uris-radius);
-    border: 1px solid var(--SmartThemeBorderColor, #666);
+    border: 1px solid var(--SmartThemeBorderColor, var(--uris-border));
     background: transparent; color: inherit; cursor: pointer;
     font-size: small; line-height: 1.4;
 }
@@ -913,7 +914,7 @@ div.pswp__img--placeholder,
     display: inline-flex; align-items: center; gap: 6px;
     margin: 4px 0; padding: 3px 10px;
     border-radius: var(--uris-radius-pill);
-    border: 1px dashed var(--SmartThemeBorderColor, #666);
+    border: 1px dashed var(--SmartThemeBorderColor, var(--uris-border));
     background: transparent; color: inherit;
     font-size: small; line-height: 1.4;
 }
@@ -945,8 +946,8 @@ button.uris-inl-chip.uris-inl-orn:hover { opacity: 1; }
     position: absolute; top: 6px; right: 6px; z-index: 2;
     width: 22px; height: 22px; padding: 0; line-height: 1;
     border-radius: var(--uris-radius-pill);
-    border: 1px solid var(--SmartThemeBorderColor, #666);
-    background: rgba(0, 0, 0, 0.55); color: #fff;
+    border: 1px solid var(--SmartThemeBorderColor, var(--uris-border));
+    background: var(--uris-scrim); color: var(--uris-on-image);
     cursor: pointer; font-size: 12px;
 }
 
@@ -961,15 +962,15 @@ button.uris-inl-chip.uris-inl-orn:hover { opacity: 1; }
     z-index: 1;
     padding: 2px 8px;
     border-radius: var(--uris-radius-pill);
-    background: rgba(0, 0, 0, 0.55);
-    color: #fff;
+    background: var(--uris-scrim);
+    color: var(--uris-on-image);
     font-size: var(--uris-font-xs);
     line-height: 1.5;
     pointer-events: none;
 }
 .uris-inl-error-row {
     width: 100%;
-    border: 1px dashed var(--SmartThemeBorderColor, #666);
+    border: 1px dashed var(--SmartThemeBorderColor, var(--uris-border));
     border-radius: var(--uris-radius-card);
     display: flex; align-items: center; justify-content: center;
     gap: 8px; padding: 6px 10px;

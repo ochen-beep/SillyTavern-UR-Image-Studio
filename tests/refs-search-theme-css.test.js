@@ -30,14 +30,14 @@ test('десктопный поиск папок (.uris-folder-search-input) о�
     assert.ok(m, 'правило .uris-folder-search-input не найдено');
     assert.match(m[1], /background:\s*var\(--uris-surface-btn\)/, 'фон — тематическая поверхность, не браузерный белый');
     assert.match(m[1], /color:\s*var\(--uris-text-strong\)/, 'цвет текста — из палитры расширения');
-    assert.match(m[1], /border:\s*1px solid var\(--uris-border\)/, 'рамка — из палитры расширения');
+    assert.match(m[1], /border:\s*var\(--uris-border-w\) solid var\(--uris-border\)/, 'рамка — из палитры расширения');
 });
 
 test('десктопный поиск папок: focus-подсветка рамки акцентом', () => {
     const css = readCss();
     const m = css.match(/\.uris-folder-search-input:focus\s*\{([^}]*)\}/);
     assert.ok(m, 'нет :focus-правила для .uris-folder-search-input');
-    assert.match(m[1], /border-color:\s*var\(--uris-accent\)/);
+    assert.match(m[1], /border-color:\s*var\(--uris-accent-line\)/);
 });
 
 test('мобильный поиск папок (.uris-mobile-folder-search) делит тематическое правило с .uris-mobile-search', () => {

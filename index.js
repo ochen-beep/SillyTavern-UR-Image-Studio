@@ -29,6 +29,7 @@ import { registerTab, setActiveTab, renderTabs, getActiveTab, refreshActive, res
 // Keep the startup module graph minimal: tabs, pipeline and the rare settings
 // panel handlers load dynamically on first use (see lazyTabRender below).
 import { bindAbortUI, unbindAbortUI } from './src/ui/generation-lifecycle-ui.js';
+import { applyThemeTokens } from './src/ui/theme-tokens.js';
 import { createSettingsPanel } from './src/ui/settings-panel.js';
 import { setCurrentMsgId, getLastPostIndex } from './src/post-navigator.js';
 import { refreshPoolCache, ensureRefsStoreReady } from './src/refs-library.js';
@@ -46,6 +47,7 @@ import { acquireSingletonLock, releaseSingletonLock } from './src/cross-tab.js';
 // ── Lifecycle hooks ──
 
 let _initialized = false;
+let _themeCleanup = null;
 
 /** SillyTavern extension activation hook. */
 export async function onActivate() { log('onActivate'); await safeInit(); }
@@ -116,6 +118,10 @@ async function init() {
     await loadSettings();
     applyUiScale();
     applyFontScale();
+    // Adaptive palette: derive --uris-* colors from the active SillyTavern
+    // theme before the window mounts, and keep them in sync on theme switches.
+    _themeCleanup?.();
+    _themeCleanup = applyThemeTokens(document);
     initNotifyUnlock();
     // Кросс-табличный watchdog: сторы пишут файлы целиком без межвкладочной
     // координации — вторая вкладка получает баннер о риске перетирания.
@@ -528,6 +534,8 @@ function cleanup() {
     void import('./src/inline/scanner.js').then(m => m.unbindScanner());
     void import('./src/inline/render.js').then(m => m.shutdownRender());
     removeViewportSync();
+    _themeCleanup?.();
+    _themeCleanup = null;
     if (_launcherObserver) { _launcherObserver.disconnect(); _launcherObserver = null; }
     if (_visibilityHandler) { document.removeEventListener('visibilitychange', _visibilityHandler); _visibilityHandler = null; }
     if (_pageHideHandler) { window.removeEventListener('pagehide', _pageHideHandler); _pageHideHandler = null; }

@@ -16,6 +16,8 @@ tmp_*
 *.log
 .nano-*
 gui-test-screenshots/
+test-results/
+playwright-report/
 
 # OS junk
 Thumbs.db

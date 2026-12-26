@@ -1,0 +1,222 @@
+{
+  ".lab-window": {
+    "tag": "DIV",
+    "parent": "DIV.",
+    "index": 1,
+    "display": "flex",
+    "position": "relative",
+    "flexDirection": "column",
+    "gridTemplateColumns": "none",
+    "zIndex": "2990",
+    "overflow": "hidden"
+  },
+  ".uris-header": {
+    "tag": "DIV",
+    "parent": "DIV.uris-window lab-window",
+    "index": 0,
+    "display": "flex",
+    "position": "static",
+    "flexDirection": "row",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "visible"
+  },
+  ".uris-tabs": {
+    "tag": "DIV",
+    "parent": "DIV.uris-header",
+    "index": 0,
+    "display": "flex",
+    "position": "relative",
+    "flexDirection": "row",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "auto hidden"
+  },
+  ".uris-header-actions": {
+    "tag": "DIV",
+    "parent": "DIV.uris-header",
+    "index": 1,
+    "display": "flex",
+    "position": "static",
+    "flexDirection": "row",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "visible"
+  },
+  ".uris-body": {
+    "tag": "DIV",
+    "parent": "DIV.uris-window lab-window",
+    "index": 1,
+    "display": "flex",
+    "position": "static",
+    "flexDirection": "column",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "visible"
+  },
+  ".uris-gen": {
+    "tag": "DIV",
+    "parent": "DIV.uris-body",
+    "index": 1,
+    "display": "flex",
+    "position": "static",
+    "flexDirection": "column",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "visible"
+  },
+  ".uris-postnav": {
+    "tag": "DIV",
+    "parent": "DIV.uris-gen",
+    "index": 0,
+    "display": "flex",
+    "position": "static",
+    "flexDirection": "row",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "visible"
+  },
+  ".uris-prompt-card": {
+    "tag": "DIV",
+    "parent": "DIV.uris-gen",
+    "index": 1,
+    "display": "flex",
+    "position": "relative",
+    "flexDirection": "column",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "visible"
+  },
+  ".uris-gen-actions": {
+    "tag": "DIV",
+    "parent": "DIV.uris-prompt-card",
+    "index": 1,
+    "display": "flex",
+    "position": "static",
+    "flexDirection": "row",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "visible"
+  },
+  ".uris-gen-params": {
+    "tag": "DIV",
+    "parent": "DIV.uris-gen",
+    "index": 2,
+    "display": "flex",
+    "position": "relative",
+    "flexDirection": "row",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "visible"
+  },
+  ".uris-refs-panel": {
+    "tag": "DIV",
+    "parent": "DIV.uris-gen",
+    "index": 3,
+    "display": "flex",
+    "position": "static",
+    "flexDirection": "column",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "visible"
+  },
+  ".uris-references": {
+    "tag": "DIV",
+    "parent": "DIV.",
+    "index": 1,
+    "display": "flex",
+    "position": "static",
+    "flexDirection": "row",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "hidden"
+  },
+  ".uris-refs-sidebar": {
+    "tag": "DIV",
+    "parent": "DIV.uris-references lab-refs-box",
+    "index": 0,
+    "display": "flex",
+    "position": "static",
+    "flexDirection": "column",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "hidden"
+  },
+  ".uris-refs-main": {
+    "tag": "DIV",
+    "parent": "DIV.uris-references lab-refs-box",
+    "index": 1,
+    "display": "flex",
+    "position": "static",
+    "flexDirection": "column",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "visible"
+  },
+  ".uris-references .uris-pool-grid": {
+    "tag": "DIV",
+    "parent": "DIV.uris-refs-grid-wrap",
+    "index": 0,
+    "display": "grid",
+    "position": "static",
+    "flexDirection": "row",
+    "gridTemplateColumns": "109.703px 109.719px 109.719px 109.703px 109.703px 109.703px 109.703px",
+    "zIndex": "auto",
+    "overflow": "auto"
+  },
+  ".uris-gallery-toolbar": {
+    "tag": "DIV",
+    "parent": "DIV.",
+    "index": 1,
+    "display": "flex",
+    "position": "static",
+    "flexDirection": "row",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "visible"
+  },
+  ".uris-gallery-grid": {
+    "tag": "DIV",
+    "parent": "DIV.",
+    "index": 3,
+    "display": "grid",
+    "position": "static",
+    "flexDirection": "row",
+    "gridTemplateColumns": "340.656px 340.672px 340.656px",
+    "zIndex": "auto",
+    "overflow": "visible"
+  },
+  ".uris-settings-section": {
+    "tag": "DIV",
+    "parent": "DIV.lab-grid",
+    "index": 2,
+    "display": "block",
+    "position": "static",
+    "flexDirection": "row",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "visible"
+  },
+  ".uris-picker-dialog": {
+    "tag": "DIV",
+    "parent": "DIV.lab-grid",
+    "index": 1,
+    "display": "block",
+    "position": "static",
+    "flexDirection": "row",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "auto"
+  },
+  ".uris-action-menu": {
+    "tag": "DIV",
+    "parent": "DIV.lab-grid",
+    "index": 2,
+    "display": "block",
+    "position": "static",
+    "flexDirection": "row",
+    "gridTemplateColumns": "none",
+    "zIndex": "auto",
+    "overflow": "visible"
+  }
+}

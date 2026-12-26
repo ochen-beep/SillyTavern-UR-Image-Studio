@@ -6,11 +6,11 @@
 /* Post navigator: arrow button + central plate + arrow. */
 .uris-postnav { display: flex; align-items: center; gap: 6px; }
 .uris-postnav-btn {
-    flex: 0 0 auto; width: 28px; height: 28px; padding: 0;
+    flex: 0 0 auto; width: var(--uris-control-h-sm); height: var(--uris-control-h-sm); padding: 0;
     display: flex; align-items: center; justify-content: center;
-    background: var(--uris-surface-btn); border: 1px solid var(--uris-border-soft);
+    background: var(--uris-surface-btn); border: var(--uris-border-w) solid var(--uris-border-soft);
     border-radius: var(--uris-radius); color: var(--uris-text-mut); cursor: pointer;
-    transition: color .12s, border-color .12s;
+    transition: color .14s, border-color .14s, background .14s;
 }
 .uris-postnav-btn:hover { color: var(--uris-text-strong); background: var(--uris-surface-btn-hover); border-color: var(--uris-border); }
 .uris-postnav-btn:disabled { opacity: var(--uris-o-50); cursor: default; }
@@ -24,7 +24,7 @@
     flex: 1; min-width: 0;
     font-size: var(--uris-font-sm); color: var(--uris-text-mut);
     padding: 5px 8px; background: var(--uris-surface-card);
-    border: 1px solid var(--uris-border-soft); border-radius: var(--uris-radius);
+    border: var(--uris-border-w) solid var(--uris-border-soft); border-radius: var(--uris-radius);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
@@ -33,17 +33,18 @@
 .uris-context-box {
     display: flex; flex-direction: column; gap: 4px;
     padding: 6px 8px; background: var(--uris-surface-card);
-    border: 1px solid var(--uris-border-soft); border-radius: var(--uris-radius-card);
+    border: var(--uris-border-w) solid var(--uris-border-soft); border-radius: var(--uris-radius-card);
     max-height: 96px; overflow-y: auto;
 }
 
 /* Unified button: ghost (secondary) / primary (accent). */
 .uris-btn {
-    flex: 1; min-height: 32px; padding: 6px 10px;
+    flex: 1; min-height: var(--uris-control-h); padding: 6px 12px;
     border-radius: var(--uris-radius); cursor: pointer;
     font-size: var(--uris-font-sm); font-weight: 500;
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    border: 1px solid transparent; transition: background .12s, border-color .12s, color .12s;
+    border: var(--uris-border-w) solid transparent;
+    transition: background .14s, border-color .14s, color .14s;
 }
 /* One keyboard focus for ALL buttons of the window and overlays: the outline
    used to exist only on five spot elements (.uris_fab, .uris-pool-tile, the
@@ -51,7 +52,7 @@
    Existing spot rules (fab, pswp-white) override this base. */
 .uris-window button:focus-visible,
 .uris-picker-overlay button:focus-visible {
-    outline: 2px solid var(--uris-accent);
+    outline: var(--uris-focus-w) solid var(--uris-accent);
     outline-offset: 2px;
 }
 .uris-btn:disabled { opacity: var(--uris-o-50); cursor: default; }
@@ -66,9 +67,10 @@
 }
 .uris-btn-ghost:not(:disabled):hover { background: var(--uris-surface-btn-hover); border-color: var(--uris-border); }
 .uris-btn-primary {
-    background: var(--uris-accent); color: #fff; border-color: var(--uris-accent);
+    background: var(--uris-accent); color: var(--uris-accent-ink); border-color: var(--uris-accent);
+    min-height: var(--uris-control-h-lg);
 }
-.uris-btn-primary:not(:disabled):hover { filter: brightness(1.08); }
+.uris-btn-primary:not(:disabled):hover { filter: brightness(1.06); }
 
 /* Danger: red for delete/clear */
 .uris-btn-danger {
@@ -112,6 +114,16 @@
 }
 
 .uris-prompt-area { font-size: var(--uris-font-sm); line-height: 1.45; resize: vertical; min-height: 80px; }
+/* The card is the single thin frame around the prompt: the textarea inside is
+   chromeless (no second border/background), so the field reads as one hairline
+   box instead of a wide double frame. Focus lives on the card, not the field. */
+.uris-prompt-card .uris-prompt-area {
+    padding: 6px 36px 6px 6px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+.uris-prompt-card .uris-prompt-area:focus { border: 0; box-shadow: none; }
 /* Action row under the prompt: one line on desktop — the flex:1 distribution
    gives every button enough width, and a wrap mid-label read as two rows of
    half-buttons. The mobile block below re-enables wrapping. */
@@ -124,7 +136,7 @@
    lone Discard action = failed or provider result uncertain. */
 /* reduce-silencing of these spinners lives in the consolidated block at the
    end of the file. */
-.uris-advanced { display: flex; flex-direction: column; gap: 6px; padding: var(--uris-pad); border: 1px solid var(--uris-border-soft); border-radius: var(--uris-radius-card); background: var(--uris-surface-card); }
+.uris-advanced { display: flex; flex-direction: column; gap: 6px; padding: var(--uris-pad); border: var(--uris-border-w) solid var(--uris-border-soft); border-radius: var(--uris-radius-card); background: var(--uris-surface-card); }
 .uris-advanced > summary { cursor: pointer; font-size: var(--uris-font-sm); color: var(--uris-text-mut); }
 .uris-advanced .uris-row label { min-width: var(--uris-label-w, 90px); }
 .uris-advanced .checkbox_label { font-size: var(--uris-font-sm); color: var(--uris-text-mut); }
@@ -147,7 +159,7 @@
 /* Stage 1 context inside the accordion: a compact section with a divider. */
 .uris-s1-ctx {
     margin-top: 10px; padding-top: 8px;
-    border-top: 1px solid var(--uris-border-soft);
+    border-top: var(--uris-border-w) solid var(--uris-border-soft);
     display: flex; flex-direction: column; gap: 4px;
 }
 .uris-s1-ctx-title {
@@ -159,9 +171,34 @@
 .uris-refs-ambiguities { margin: 2px 0 6px; }
 .uris-param { display: inline-flex; align-items: center; gap: 4px; }
 .uris-param-label { font-size: var(--uris-font-xs); color: var(--uris-text-mut); }
-/* Both control kinds in a params row share one tune: selects AND inputs
-   (#urisSeed) must render the same height/font so the row stays level. */
-.uris-gen-params .text_pole { min-width: 70px; padding: 3px 6px; font-size: var(--uris-font-sm); }
+/* Every compact control in a params row shares the aspect dropdown skin:
+   surface-btn fill, hairline border, 8px radius, control-h-sm height, a
+   token-colored caret on selects (native appearance off) and hover/focus
+   states matching the aspect trigger beside it. */
+.uris-gen-params .text_pole {
+    min-width: 70px;
+    height: var(--uris-control-h-sm);
+    padding: 0 8px;
+    font-size: var(--uris-font-sm);
+    background-color: var(--uris-surface-btn);
+    border: var(--uris-border-w) solid var(--uris-border-soft);
+    border-radius: var(--uris-radius);
+    color: var(--uris-text-strong);
+    transition: border-color .14s, background-color .14s, box-shadow .14s;
+}
+.uris-gen-params .text_pole:hover:not(:disabled) { border-color: var(--uris-accent-line); }
+.uris-gen-params .text_pole:focus { border-color: var(--uris-accent-line); }
+.uris-gen-params select.text_pole {
+    appearance: none; -webkit-appearance: none;
+    padding-right: 26px;
+    background-image:
+        linear-gradient(45deg, transparent 50%, var(--uris-text-mut) 50%),
+        linear-gradient(135deg, var(--uris-text-mut) 50%, transparent 50%);
+    background-position: calc(100% - 13px) calc(50% - 2px), calc(100% - 8px) calc(50% - 2px);
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    cursor: pointer;
+}
 /* The seed input's uris-w-num width (84px, content-box) renders wider than the
    row's selects (min-width 70px): border-box + 70px lands it at the exact same
    visual width (zoom included), so the row reads as one level band. */
@@ -170,9 +207,14 @@
 /* ── v2.2: prompt-first generation ── */
 .uris-prompt-card {
     position: relative;
-    display: flex; flex-direction: column; gap: 8px;
-    padding: 10px; border-radius: var(--uris-radius-card);
-    background: var(--uris-surface-card); border: 1px solid var(--uris-border-soft);
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 6px; border-radius: var(--uris-radius-card);
+    background: var(--uris-surface-card); border: var(--uris-border-w) solid var(--uris-border-soft);
+    transition: border-color .14s, box-shadow .14s;
+}
+.uris-prompt-card:focus-within {
+    border-color: var(--uris-accent-line);
+    box-shadow: 0 0 0 3px var(--uris-accent-soft);
 }
 .uris-source-excerpt {
     font-size: var(--uris-font-sm); color: var(--uris-text-mut); line-height: 1.4;
@@ -191,7 +233,7 @@
 .uris-ambiguity {
     display: flex; flex-direction: column; gap: 4px;
     padding: 6px 8px; border-radius: var(--uris-radius-card);
-    background: var(--uris-surface-card); border: 1px solid var(--uris-border-soft);
+    background: var(--uris-surface-card); border: var(--uris-border-w) solid var(--uris-border-soft);
 }
 .uris-ambiguity-mention {
     font-size: var(--uris-font-sm); color: var(--uris-text-strong); font-weight: 600;
@@ -227,7 +269,7 @@
    its space on narrow mobile headers. */
 .uris-header-extra { display: inline-flex; gap: 2px; flex: 0 0 auto; align-items: center; }
 /* Drag-and-drop import highlight on the templates tab. */
-.uris-templates.uris-drop-active { outline: 2px dashed var(--uris-accent); outline-offset: -2px; border-radius: 8px; }
+.uris-templates.uris-drop-active { outline: 2px dashed var(--uris-accent); outline-offset: -2px; border-radius: var(--uris-radius); }
 /* Header radio in the template card: doubles as the "make active" click target
    (visible when collapsed). Filled accent = active, hollow ring = inactive.
    20px is first of all the clickable activation zone, not just an indicator. */
@@ -267,7 +309,7 @@
 /* Unified references panel (Generate tab) */
 .uris-refs-panel {
     background: var(--uris-surface-card);
-    border: 1px solid var(--uris-border-soft);
+    border: var(--uris-border-w) solid var(--uris-border-soft);
     border-radius: var(--uris-radius-card);
     padding: var(--uris-pad);
     margin-bottom: 8px;
@@ -289,7 +331,7 @@
     padding-top: 4px;
     /* Divider — like everywhere in the app: a solid --uris-border-soft line
        (there used to be a dotted white .1 divider that exists nowhere else). */
-    border-top: 1px solid var(--uris-border-soft);
+    border-top: var(--uris-border-w) solid var(--uris-border-soft);
 }
 .uris-refs-keywords {
     display: flex;
@@ -316,7 +358,7 @@
     gap: 3px;
     max-width: 100%;
     padding: 2px 6px;
-    border: 1px solid var(--uris-border-soft);
+    border: var(--uris-border-w) solid var(--uris-border-soft);
     /* Pill + button surface — the chip language of .uris-crumb/.uris-folder-chip
        (there used to be an own 10px radius and a white .04 wash). */
     border-radius: var(--uris-radius-pill);
@@ -360,7 +402,7 @@
 .uris-refs-whitelist-actions:not(:first-child) {
     margin-top: 10px;
     padding-top: 8px;
-    border-top: 1px solid var(--uris-border-soft);
+    border-top: var(--uris-border-w) solid var(--uris-border-soft);
 }
 .uris-refs-whitelist-actions .uris-refs-add-tile {
     width: 56px;
@@ -377,7 +419,7 @@
     min-width: 26px;
     min-height: 26px;
     padding: 3px 7px;
-    border: 1px solid var(--uris-border-soft);
+    border: var(--uris-border-w) solid var(--uris-border-soft);
     border-radius: var(--uris-radius);
     background: transparent;
     color: inherit;
@@ -399,8 +441,8 @@
     border-radius: var(--uris-radius);
     display: grid;
     place-items: center;
-    background: rgba(0,0,0,.6);
-    color: #fff;
+    background: var(--uris-scrim);
+    color: var(--uris-on-image);
     cursor: pointer;
 }
 .uris-effective-ref-remove:hover { background: var(--uris-err); }
@@ -413,9 +455,9 @@
 }
 .uris-refs-policy-info {
     display: block;
-    margin-top: 0.35rem;
+    margin-top: 4px;
     padding: 5px 8px;
-    border: 1px solid var(--uris-border-soft);
+    border: var(--uris-border-w) solid var(--uris-border-soft);
     border-radius: var(--uris-radius);
     background: var(--uris-surface-card);
     color: var(--uris-accent);
@@ -431,7 +473,7 @@
     min-height: 26px;
     margin-left: 4px;
     padding: 3px 8px;
-    border: 1px solid var(--uris-warn-line);
+    border: var(--uris-border-w) solid var(--uris-warn-line);
     border-radius: var(--uris-radius);
     background: var(--uris-surface-btn);
     color: var(--uris-warn);
@@ -460,16 +502,16 @@
     aspect-ratio: 3 / 4;
     border-radius: var(--uris-radius-card);
     overflow: hidden;
-    border: 1px solid var(--SmartThemeBorderColor, #444);
-    background: rgba(0,0,0,.3);
+    border: var(--uris-border-w) solid var(--uris-border-soft);
+    background: var(--uris-surface-card);
     flex: 0 0 56px;
     cursor: zoom-in; /* tap on a tile opens the viewer (the ✕ removes) */
 }
 .uris-ref-chip-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .uris-refs-add-tile {
     width: 56px; aspect-ratio: 3 / 4;
-    border: 2px dashed var(--SmartThemeBorderColor, #666);
-    background: transparent; color: var(--uris-text-mut, #aaa);
+    border: var(--uris-border-w) dashed var(--uris-border);
+    background: transparent; color: var(--uris-text-mut);
     border-radius: var(--uris-radius-card); cursor: pointer;
     display: flex; align-items: center; justify-content: center;
     font-size: calc(22px * var(--uris-font-scale, 1));
@@ -487,7 +529,7 @@
 
 .uris-refs-sources-section {
     margin-top: 6px;
-    border-top: 1px solid var(--uris-border-soft);
+    border-top: var(--uris-border-w) solid var(--uris-border-soft);
     padding-top: 6px;
 }
 .uris-refs-sources-label {
@@ -507,7 +549,7 @@
 /* The studio scope badge in the gallery toolbar. */
 .uris-gallery-scope {
     font-size: var(--uris-font-xs); color: var(--uris-text-mut);
-    background: var(--uris-surface-card); border: 1px solid var(--uris-border-soft);
+    background: var(--uris-surface-card); border: var(--uris-border-w) solid var(--uris-border-soft);
     padding: 2px 8px; border-radius: var(--uris-radius-pill); white-space: nowrap;
 }
 
@@ -521,15 +563,16 @@
    would duplicate the active tile) — picking any ratio never resizes the
    button or shifts the Model selector beside it. */
 .uris-aspect-trigger {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    width: 96px; flex-shrink: 0; padding: 3px 6px; font-size: var(--uris-font-sm);
-    background: var(--uris-surface-btn); border: 1px solid var(--uris-border-soft);
-    border-radius: var(--uris-radius-card); color: inherit; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    width: 64px; height: var(--uris-control-h-sm); flex-shrink: 0; padding: 0 8px; font-size: var(--uris-font-sm);
+    background: var(--uris-surface-btn); border: var(--uris-border-w) solid var(--uris-border-soft);
+    border-radius: var(--uris-radius); color: var(--uris-text-strong); cursor: pointer;
+    transition: border-color .14s, background-color .14s, box-shadow .14s;
 }
 .uris-aspect-trigger:hover { border-color: var(--uris-accent-line); }
 .uris-aspect-trigger-label { width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
 /* Caret matches the Model select's affordance. */
-.uris-aspect-trigger-caret { font-size: 10px; line-height: 1; color: var(--uris-text-mut); }
+.uris-aspect-trigger-caret { font-size: var(--uris-font-xs); line-height: 1; color: var(--uris-text-mut); }
 .uris-aspect-shape {
     display: inline-block; flex: none;
     border: 1.5px solid var(--uris-text-mut); border-radius: 3px;
@@ -547,8 +590,8 @@
     /* Full width on a narrow panel, a compact ~5-column block on desktop. */
     max-width: 330px;
     padding: 6px; border-radius: var(--uris-radius-card);
-    background: var(--uris-surface-card); border: 1px solid var(--uris-border-soft);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    background: var(--uris-surface-card); border: var(--uris-border-w) solid var(--uris-border-soft);
+    box-shadow: var(--uris-shadow-pop);
 }
 /* Author display:grid defeats the UA [hidden] rule (author origin wins the
    cascade) — without this guard the picker renders permanently open. */
@@ -556,8 +599,8 @@
 .uris-aspect-tile {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
     min-height: 54px; padding: 8px 4px;
-    background: var(--uris-surface-btn); border: 1px solid var(--uris-border-soft);
-    border-radius: var(--uris-radius-card); color: inherit; cursor: pointer;
+    background: var(--uris-surface-btn); border: var(--uris-border-w) solid var(--uris-border-soft);
+    border-radius: var(--uris-radius); color: inherit; cursor: pointer;
 }
 /* Fixed-height icon band: the proportional shape (long side 24px) centers in
    it and never hugs the tile's top edge. */

@@ -6,18 +6,19 @@
 .uris_hint { display: block; font-size: var(--uris-font-xs); opacity: var(--uris-o-50); margin-top: 4px; line-height: 1.4; }
 
 /* Segmented source picker (Profile / Custom) */
-.uris_seg { display: flex; gap: 4px; background: var(--uris-surface-btn); border-radius: var(--uris-radius-card); padding: 3px; }
+.uris_seg { display: flex; gap: 4px; background: var(--uris-surface-btn); border-radius: var(--uris-radius); padding: 3px; }
 .uris_seg_btn {
-    flex: 1; padding: 8px 6px; border: none; border-radius: var(--uris-radius); cursor: pointer;
+    flex: 1; display: inline-flex; align-items: center; justify-content: center;
+    height: var(--uris-control-h-sm); padding: 0 6px; border: none; border-radius: var(--uris-radius); cursor: pointer;
     background: transparent; color: var(--uris-text-mut);
     font-size: var(--uris-font-sm); font-weight: 600; text-align: center;
     touch-action: manipulation; -webkit-tap-highlight-color: transparent;
-    transition: background 0.12s, color 0.12s;
+    transition: background .14s, color .14s;
     appearance: none; -webkit-appearance: none;
 }
 .uris_seg_btn:hover { color: var(--uris-text-strong); }
 .uris_seg_btn.uris_seg_active {
-    background: var(--uris-accent); color: #fff;
+    background: var(--uris-accent); color: var(--uris-accent-ink);
 }
 
 
@@ -26,12 +27,12 @@
 /* ── autoFetch: host strategy table ── */
 
 /* ── Settings tab ── */
-.uris-settings { display: flex; flex-direction: column; gap: 10px; }
+.uris-settings { display: flex; flex-direction: column; gap: var(--uris-gap); }
 .uris-settings-section {
     background: var(--uris-surface-card);
-    border: 1px solid var(--uris-border-soft);
+    border: var(--uris-border-w) solid var(--uris-border-soft);
     border-radius: var(--uris-radius-card);
-    padding: 10px 12px;
+    padding: var(--uris-pad);
 }
 .uris-settings-section h3 {
     margin: 0 0 8px; font-size: var(--uris-font-label); font-weight: 600;
@@ -59,12 +60,12 @@
    (native <dialog> via callGenericPopup, the maximized_textarea class —
    editor extensions like CodeMirror pick it up). */
 .uris-expand-btn {
-    width: 26px; height: 26px;
+    width: var(--uris-control-h-sm); height: var(--uris-control-h-sm);
     display: inline-flex; align-items: center; justify-content: center;
-    background: var(--uris-surface-btn); border: 1px solid var(--uris-border-soft);
+    background: var(--uris-surface-btn); border: var(--uris-border-w) solid var(--uris-border-soft);
     border-radius: var(--uris-radius); color: var(--uris-text-mut);
     cursor: pointer; font-size: var(--uris-font); padding: 0; flex: 0 0 auto;
-    transition: color .12s, background .12s, border-color .12s;
+    transition: color .14s, background .14s, border-color .14s;
 }
 .uris-expand-btn:hover { color: var(--uris-text-strong); background: var(--uris-surface-btn-hover); border-color: var(--uris-border); }
 .uris-expand-btn:disabled { opacity: var(--uris-o-50); cursor: default; }
@@ -72,12 +73,11 @@
 /* Corner variant (the prompt field in Generation): sits over the textarea's
    top-right corner, so the field gets a right padding to keep text from
    sliding under the button. */
-.uris-prompt-card .uris-expand-btn { position: absolute; top: 16px; right: 16px; }
-.uris-prompt-card .uris-prompt-area { padding-right: 34px; }
+.uris-prompt-card .uris-expand-btn { position: absolute; top: 10px; right: 10px; }
 
 /* Variant in the field's header row (template instruction). */
 .uris-field-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 2px; }
-.uris-field-head .uris-expand-btn { width: 22px; height: 22px; font-size: var(--uris-font-sm); }
+.uris-field-head .uris-expand-btn { width: 24px; height: 24px; font-size: var(--uris-font-sm); }
 
 /* Popup editor content (rendered in an ST dialog, not our window). The
    wrapper stretches over .popup-content (the core's height100p analogue in
@@ -92,4 +92,4 @@
    row's baseline drift was visible on both. */
 .uris-notify-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
 .uris-notify-row .checkbox_label { flex: 1 1 auto; min-width: 0; margin: 0; }
-.uris-notify-row .uris-notify-select { flex: 0 0 130px; min-width: 0; padding: 2px 4px; font-size: var(--uris-font-sm); line-height: 1.4; }
+.uris-notify-row .uris-notify-select { flex: 0 0 130px; height: var(--uris-control-h-sm); min-width: 0; padding: 2px 6px; font-size: var(--uris-font-sm); line-height: 1.4; }

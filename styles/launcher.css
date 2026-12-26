@@ -18,7 +18,7 @@
     padding: 0; flex: 0 0 auto;
     display: inline-flex; align-items: center; justify-content: center;
 }
-#uris_launcher.uris_launcher_active { background: var(--uris-accent); }
+#uris_launcher.uris_launcher_active { background: var(--uris-accent); color: var(--uris-accent-ink); }
 
 /* ── Floating button (FAB) ──
    Ported from DS Comments. The --uris-z-fab layer is deliberately ABOVE other
@@ -33,22 +33,22 @@
     width: 36px; height: 36px; border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
     background: var(--uris-surface-btn);
-    border: 1px solid var(--uris-border);
+    border: var(--uris-border-w) solid var(--uris-border);
     color: var(--uris-text-strong);
     /* Display glyph outside the typography system (like the "+" tiles and the
        mobile "back" arrow): the FAB lives outside the window and deliberately
        does NOT react to the "Font size" slider (--uris-font-scale), otherwise
        the 36×36 button falls apart. Do not tokenize. */
     font-size: 16px;
-    box-shadow: 0 4px 16px rgba(0,0,0,.5);
+    box-shadow: var(--uris-shadow-fab);
     cursor: pointer; user-select: none;
     touch-action: none; -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s, border-color 0.15s;
+    transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
 @media (hover: hover) {
     .uris_fab:hover { background: var(--uris-accent-soft); border-color: var(--uris-accent-line); }
 }
-.uris_fab:focus-visible { outline: 2px solid var(--uris-accent); outline-offset: 2px; }
+.uris_fab:focus-visible { outline: var(--uris-focus-w) solid var(--uris-accent); outline-offset: 2px; }
 .uris_fab.uris_fab_active {
     background: var(--uris-accent-hover);
     border-color: var(--uris-accent-line);

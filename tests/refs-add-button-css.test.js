@@ -61,7 +61,7 @@ test('reference policy notices have an opaque themed surface', () => {
     assert.ok(body, '.uris-refs-policy-info rule not found in style.css');
     assert.match(body, /background\s*:\s*var\(--uris-surface-card\)/,
         'reference policy notices must not let chat text show through');
-    assert.match(body, /border\s*:\s*1px\s+solid\s+var\(--uris-border-soft\)/,
+    assert.match(body, /border\s*:\s*var\(--uris-border-w\)\s+solid\s+var\(--uris-border-soft\)/,
         'reference policy notices need a visible boundary');
 });
 
@@ -72,6 +72,6 @@ test('rejected reference dialect action is a readable themed button', () => {
         'rejected reference action must not inherit a white/transparent theme surface');
     assert.match(body, /color\s*:\s*var\(--uris-warn\)/,
         'rejected reference action must retain warning emphasis');
-    assert.match(body, /border\s*:\s*1px\s+solid\s+var\(--uris-warn-line\)/,
+    assert.match(body, /border\s*:\s*var\(--uris-border-w\)\s+solid\s+var\(--uris-warn-line\)/,
         'rejected reference action needs a visible boundary');
 });
